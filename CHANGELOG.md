@@ -17,6 +17,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A10: `SSRFGuard` accepts an `allowHosts` option supporting exact and single-level wildcard host matching (`*.domain.com`), and enforces HTTPS by default.
+- A10: public `isAllowedUrl(url, options)` utility for synchronous SSRF policy checks with hostname normalization (case, trailing dots, IDN/IDNA).
+- A10: `SSRFGuard.createPinnedLookup()` and `createSafeLookup(pinned)` support pinning connections to validated IP addresses to prevent DNS rebinding while preserving TLS SNI and hostname verification.
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
 
 ### Security
