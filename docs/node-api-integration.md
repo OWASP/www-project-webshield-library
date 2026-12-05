@@ -213,7 +213,7 @@ SSRF-guarded webhook), see
 | `authenticate(req, { verifyToken, getToken? })`, `extractBearerToken(req)` | A07 |
 | `checkPermission(...)`, `assertPermission(...)`, `toPermissionChecker(source)` | A01 |
 | `verifyCsrf(req, options)`, `issueCsrfToken(options)`, `generateCsrfToken()`, `isSafeMethod(req)` | A08 |
-| `assertValidInput(input, schema, options)`, `validate(schema, { source?, allowUnknownFields?, unknownKeys?, validator? })`, `sanitizeFields(input, fields, options)` | A03 |
+| `assertValidInput(input, schema, options)`, `sanitizeFields(input, fields, options)` | A03 |
 | `securityHeaders(overrides)`, `DEFAULT_SECURITY_HEADERS`, `assertHardened(config, options)` | A05 |
 | `assertSafeOutboundUrl(url, { guard })` | A10 |
 | `toErrorResponse(error, options)`, `statusForSecurityError(code)` | Errors |

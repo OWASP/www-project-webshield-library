@@ -283,4 +283,26 @@ describe("R10 adapter: assertValidInput", () => {
       expect(error.details.errors.some((entry) => entry.code === "maxDepth")).toBe(true);
     }
   });
+
+  test("a validator that ignores maxDepth cannot push the backstops past their bound", () => {
+    class StubValidator {
+      validateSchema() {
+        return { valid: true, errors: [] };
+      }
+    }
+    const stub = new StubValidator();
+    const rule = { type: "array" };
+    rule.items = rule;
+    let deep = [];
+    for (let i = 0; i < 3000; i += 1) deep = [deep];
+    for (const options of [{ unknownKeys: "reject" }, { unknownKeys: "strip" }]) {
+      try {
+        assertValidInput({ items: deep }, { items: rule }, { ...options, validator: stub });
+        throw new Error(`expected ${options.unknownKeys} to reject the deep payload`);
+      } catch (error) {
+        expect(error.name).toBe("SecurityError");
+        expect(error.details.errors[0].code).toBe("maxDepth");
+      }
+    }
+  });
 });

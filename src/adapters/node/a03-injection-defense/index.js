@@ -6,19 +6,41 @@ function isPlainObject(value) {
 
 // Backstop helpers for a caller-supplied validator written against the old
 // two-argument contract: it ignores the options object, so strip and reject
-// have to be applied here, at every depth the schema describes.
-function collectUnknownPaths(input, schema, path, target) {
+// have to be applied here, at every depth the schema describes. The walk needs
+// its own bound: a validator that ignores maxDepth must not let a deep body
+// exhaust the stack before the adapter can throw.
+const BACKSTOP_MAX_DEPTH = 32;
+
+function maxDepthIssue(field) {
+  return {
+    field: field || "input",
+    code: "maxDepth",
+    message: `${field || "input"} is nested more than ${BACKSTOP_MAX_DEPTH} levels deep`,
+  };
+}
+
+function tooDeep() {
+  return new SecurityError(SecurityErrorCode.INVALID_INPUT, "Request failed validation", {
+    errors: [maxDepthIssue("")],
+  });
+}
+
+function collectUnknownPaths(input, schema, path, depth, target) {
+  if (depth > BACKSTOP_MAX_DEPTH) {
+    target.push(maxDepthIssue(path));
+    return target;
+  }
   for (const key of Object.keys(input)) {
     const field = path ? `${path}.${key}` : key;
     if (!Object.hasOwn(schema, key)) {
-      target.push(field);
+      target.push({ field, code: "unknown", message: `${field} is not allowed` });
       continue;
     }
     const rule = schema[key] ?? {};
     if (rule.type === "object" && rule.schema && isPlainObject(input[key])) {
-      collectUnknownPaths(input[key], rule.schema, field, target);
+      collectUnknownPaths(input[key], rule.schema, field, depth + 1, target);
     } else if (rule.type === "array" && rule.items && Array.isArray(input[key])) {
-      walkCollection(input[key], rule.items, field, target);
+      walkCollection(input[key], rule.items, field, depth + 1, target);
     }
   }
   return target;
@@ -26,31 +48,37 @@ function collectUnknownPaths(input, schema, path, target) {
 
 // Arrays can nest arbitrarily, so descend through every array layer rather than
 // only the first one: a matrix of grouped lines is still a schema path.
-function walkCollection(items, rule, field, target) {
+function walkCollection(items, rule, field, depth, target) {
+  if (depth > BACKSTOP_MAX_DEPTH) {
+    target.push(maxDepthIssue(field));
+    return;
+  }
   items.forEach((item, index) => {
     const itemPath = `${field}[${index}]`;
     if (rule.type === "object" && rule.schema && isPlainObject(item)) {
-      collectUnknownPaths(item, rule.schema, itemPath, target);
+      collectUnknownPaths(item, rule.schema, itemPath, depth + 1, target);
     } else if (rule.type === "array" && rule.items && Array.isArray(item)) {
-      walkCollection(item, rule.items, itemPath, target);
+      walkCollection(item, rule.items, itemPath, depth + 1, target);
     }
   });
 }
 
-function stripItem(value, rule) {
+function stripItem(value, rule, depth) {
+  if (depth > BACKSTOP_MAX_DEPTH) throw tooDeep();
   if (rule.type === "object" && rule.schema && isPlainObject(value)) {
-    return stripUnknown(value, rule.schema);
+    return stripUnknown(value, rule.schema, depth);
   }
   if (rule.type === "array" && rule.items && Array.isArray(value)) {
-    return value.map((item) => stripItem(item, rule.items));
+    return value.map((item) => stripItem(item, rule.items, depth + 1));
   }
   return value;
 }
 
-function stripUnknown(input, schema) {
+function stripUnknown(input, schema, depth = 0) {
+  if (depth > BACKSTOP_MAX_DEPTH) throw tooDeep();
   const cleaned = {};
   for (const key of Object.keys(schema)) {
-    if (Object.hasOwn(input, key)) cleaned[key] = stripItem(input[key], schema[key] ?? {});
+    if (Object.hasOwn(input, key)) cleaned[key] = stripItem(input[key], schema[key] ?? {}, depth + 1);
   }
   return cleaned;
 }
@@ -88,9 +116,9 @@ export function assertValidInput(
     // Only run it on a payload the validator already accepted: walking a
     // payload that failed the depth cap would traverse attacker-controlled
     // nesting past maxDepth and exhaust the stack before we can throw.
-    for (const field of collectUnknownPaths(data, schema, "", [])) {
-      if (errors.some((error) => error.field === field && error.code === "unknown")) continue;
-      errors.push({ field, code: "unknown", message: `${field} is not allowed` });
+    for (const entry of collectUnknownPaths(data, schema, "", 0, [])) {
+      if (errors.some((error) => error.field === entry.field && error.code === entry.code)) continue;
+      errors.push(entry);
     }
   }
 
@@ -101,7 +129,7 @@ export function assertValidInput(
   if (mode !== "strip") return data;
   // Apply the strip here too, at the same depth the schema describes: a legacy
   // validator hands back the original object, unknown keys included.
-  return stripUnknown(isPlainObject(result.data) ? result.data : data, schema);
+  return stripUnknown(isPlainObject(result.data) ? result.data : data, schema, 0);
 }
 
 /**
