@@ -56,7 +56,9 @@ function walkCollection(items, rule, field, depth, target) {
   items.forEach((item, index) => {
     const itemPath = `${field}[${index}]`;
     if (rule.type === "object" && rule.schema && isPlainObject(item)) {
-      collectUnknownPaths(item, rule.schema, itemPath, depth + 1, target);
+      // An object item is the array's own payload: it occupies the array's
+      // level, not another one. Core counts it the same way.
+      collectUnknownPaths(item, rule.schema, itemPath, depth, target);
     } else if (rule.type === "array" && rule.items && Array.isArray(item)) {
       walkCollection(item, rule.items, itemPath, depth + 1, target);
     }
@@ -69,7 +71,9 @@ function stripItem(value, rule, depth) {
     return stripUnknown(value, rule.schema, depth);
   }
   if (rule.type === "array" && rule.items && Array.isArray(value)) {
-    return value.map((item) => stripItem(item, rule.items, depth + 1));
+    // Object items stay at the array's level; only a nested array adds one.
+    const itemDepth = rule.items.type === "array" ? depth + 1 : depth;
+    return value.map((item) => stripItem(item, rule.items, itemDepth));
   }
   return value;
 }
@@ -100,9 +104,10 @@ function stripUnknown(input, schema, depth = 0) {
  *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
  *
  *   When a caller supplies its own `validator`, the adapter applies the mode
- *   itself. That scan is bounded at 32 levels of nesting and reports a
- *   `maxDepth` error beyond it, so a deeply nested body cannot exhaust the
- *   stack; the bound is fixed rather than configurable.
+ *   itself. That scan is bounded at 32 levels of nesting (each object or array
+ *   rule counts one level) and reports a `maxDepth` error beyond it, so a
+ *   deeply nested body cannot exhaust the stack; the bound is fixed rather
+ *   than configurable.
  */
 export function assertValidInput(
   input,
@@ -111,6 +116,11 @@ export function assertValidInput(
 ) {
   const data = isPlainObject(input) ? input : {};
   const mode = unknownKeys ?? (allowUnknownFields ? "allow" : "reject");
+  // The core validator refuses an unknown mode, but a caller-supplied validator
+  // ignores the options object: `"Strip"` would silently fall through to allow.
+  if (mode !== "allow" && mode !== "reject" && mode !== "strip") {
+    throw new TypeError('unknownKeys must be "allow", "reject" or "strip"');
+  }
   const result = validator.validateSchema(data, schema, { unknownKeys: mode });
   const errors = [...(result.errors ?? [])];
 

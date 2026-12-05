@@ -305,4 +305,56 @@ describe("R10 adapter: assertValidInput", () => {
       }
     }
   });
+
+  test("reject and strip count depth the same way", () => {
+    class StubValidator {
+      validateSchema() {
+        return { valid: true, errors: [] };
+      }
+    }
+    const stub = new StubValidator();
+    const build = (depth) => {
+      let rule = { type: "string" };
+      let payload = "x";
+      for (let i = 0; i < depth; i += 1) {
+        if (i % 2 === 0) {
+          rule = { type: "object", schema: { v: rule } };
+          payload = { v: payload };
+        } else {
+          rule = { type: "array", items: rule };
+          payload = [payload];
+        }
+      }
+      return { schema: { root: rule }, payload: { root: payload } };
+    };
+    for (const depth of [5, 40, 200]) {
+      const { schema, payload } = build(depth);
+      const threw = {};
+      for (const mode of ["reject", "strip"]) {
+        threw[mode] = false;
+        try {
+          assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
+        } catch (error) {
+          threw[mode] = true;
+          expect(error.name).toBe("SecurityError");
+        }
+      }
+      // The defect this pins: the same payload used to pass reject and fail
+      // strip. Both walks must count depth the same way, at every depth.
+      expect(`${depth}:${threw.reject}`).toBe(`${depth}:${threw.strip}`);
+      if (depth === 200) expect(threw.reject).toBe(true);
+    }
+  });
+
+  test("an unknown unknownKeys mode is refused even with a custom validator", () => {
+    class StubValidator {
+      validateSchema() {
+        return { valid: true, errors: [] };
+      }
+    }
+    expect(() => assertValidInput({ a: "x" }, { a: { type: "string" } }, {
+      unknownKeys: "Strip",
+      validator: new StubValidator(),
+    })).toThrow(TypeError);
+  });
 });
