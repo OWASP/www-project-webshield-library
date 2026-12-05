@@ -98,6 +98,12 @@ describe("R10 validateSchema: cross-field equality", () => {
     // Both absent: nothing to compare, and `required` is the rule for presence.
     expect(new InputValidator().validateSchema({}, schema).valid).toBe(true);
   });
+
+  test("two nulls are equal, and a null sibling counts as absent", () => {
+    const result = new InputValidator().validateSchema({ password: null, passwordRepeat: null }, schema);
+    expect(result.valid).toBe(true);
+    expect(new InputValidator().validateSchema({ password: null }, schema).valid).toBe(true);
+  });
 });
 
 describe("R10 validateSchema: nested data", () => {

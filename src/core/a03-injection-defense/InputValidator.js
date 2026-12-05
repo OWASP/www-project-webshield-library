@@ -37,6 +37,24 @@ export class InputValidator {
    * nested `schema` to strip its inner keys. A bare `type: "object"` rule is
    * pass-through, because without a schema the validator cannot know which
    * inner keys are allowed.
+   *
+   * @param {Record<string, any>} input
+   * @param {Record<string, {
+   *   required?: boolean,
+   *   type?: "string" | "number" | "boolean" | "object" | "array",
+   *   minLength?: number,
+   *   maxLength?: number,
+   *   pattern?: RegExp,
+   *   min?: number,
+   *   max?: number,
+   *   integer?: boolean,
+   *   equals?: string,
+   *   schema?: Record<string, any>,
+   *   items?: Record<string, any>,
+   *   maxItems?: number,
+   * }>} schema
+   * @param {{unknownKeys?: "allow" | "reject" | "strip", maxDepth?: number, maxItems?: number}} [options]
+   * @returns {{valid: boolean, errors: {field: string, code: string, message: string}[], data: Record<string, any>}}
    */
   validateSchema(input, schema, options = {}) {
     const config = resolveOptions(options);
@@ -79,7 +97,7 @@ export class InputValidator {
       if (
         (value === undefined || value === null) &&
         rule.equals !== undefined &&
-        input[rule.equals] !== undefined
+        input[rule.equals] != null
       ) {
         errors.push({ field, code: "equals", message: `${field} must match ${rule.equals}` });
         continue;

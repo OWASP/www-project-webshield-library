@@ -9,7 +9,9 @@
  * @param {{validator?: InputValidator, allowUnknownFields?: boolean, unknownKeys?: "allow"|"reject"|"strip"}} [options]
  *   `allowUnknownFields: false` is kept for compatibility and maps to
  *   `unknownKeys: "reject"`. `unknownKeys: "strip"` returns only the fields the
- *   schema lists, so the result is safe to hand to a model as a whole — that is
+ *   schema lists — at the top level and inside every nested `schema`. A bare
+ *   `type: "object"` rule is pass-through, so treat the result as model-safe
+ *   only when each object rule carries a nested schema. Top-level stripping is
  *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
  */
 export function assertValidInput(input: unknown, schema: Record<string, {
