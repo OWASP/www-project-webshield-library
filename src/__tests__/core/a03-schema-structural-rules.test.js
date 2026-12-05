@@ -363,6 +363,32 @@ describe("R10 adapter: assertValidInput", () => {
       expect(`${mode}:array32:${arrayOutcome(32, mode)}`).toBe(`${mode}:array32:pass`);
       expect(`${mode}:array33:${arrayOutcome(33, mode)}`).toBe(`${mode}:array33:throw`);
     }
+
+    // An object item shares the array's level. If either walk charged it, this
+    // shape would throw one level early and contradict the documented unit.
+    const buildArrayOfObjects = (chain) => {
+      let item = { type: "string" };
+      let payload = "leaf";
+      for (let i = 0; i < chain; i += 1) {
+        item = { type: "object", schema: { v: item } };
+        payload = { v: payload };
+      }
+      return { schema: { root: { type: "array", items: item } }, payload: { root: [payload] } };
+    };
+    const arrayOfObjectsOutcome = (chain, mode) => {
+      const { schema, payload } = buildArrayOfObjects(chain);
+      try {
+        assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
+        return "pass";
+      } catch (error) {
+        expect(error.name).toBe("SecurityError");
+        return "throw";
+      }
+    };
+    for (const mode of ["reject", "strip"]) {
+      expect(`${mode}:obj32:${arrayOfObjectsOutcome(32, mode)}`).toBe(`${mode}:obj32:pass`);
+      expect(`${mode}:obj33:${arrayOfObjectsOutcome(33, mode)}`).toBe(`${mode}:obj33:throw`);
+    }
   });
 
   test("an unknown unknownKeys mode is refused even with a custom validator", () => {

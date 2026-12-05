@@ -27,6 +27,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now maps to `unknownKeys: "reject"`, and the Express `validate()` middleware
   writes a stripped body back to `req.body`.
 
+### Changed
+
+- `type: "object"` now rejects arrays. An array used to pass because
+  `typeof [] === "object"`. Pass `type: "array"` (with `items`) for list
+  payloads, or drop `type` if any value is acceptable.
+- Zero-valued `minLength` / `maxLength` bounds are enforced. They used to be
+  skipped by a truthiness check, so `maxLength: 0` accepted every string.
+
 ## [2.0.0] — 2026-10-04
 
 ### Added
