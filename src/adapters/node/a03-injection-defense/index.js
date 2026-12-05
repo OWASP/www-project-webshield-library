@@ -11,24 +11,25 @@ function isPlainObject(value) {
  * required fields fail instead of being read off the wrong type.
  *
  * @param {unknown} input
- * @param {Record<string, {required?: boolean, type?: string, minLength?: number, maxLength?: number, pattern?: RegExp}>} schema
- * @param {{validator?: InputValidator, allowUnknownFields?: boolean}} [options]
- *   `allowUnknownFields: false` also rejects fields the schema doesn't list,
- *   which stops mass assignment (`{"role": "admin"}`) when the body is passed on
- *   to a model or database call as a whole.
+ * @param {Record<string, {required?: boolean, type?: string, minLength?: number, maxLength?: number, pattern?: RegExp, min?: number, max?: number, integer?: boolean, equals?: string, schema?: object, items?: object, maxItems?: number}>} schema
+ * @param {{validator?: InputValidator, allowUnknownFields?: boolean, unknownKeys?: "allow"|"reject"|"strip"}} [options]
+ *   `allowUnknownFields: false` is kept for compatibility and maps to
+ *   `unknownKeys: "reject"`. `unknownKeys: "strip"` returns only the fields the
+ *   schema lists, so the result is safe to hand to a model as a whole — that is
+ *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
  */
-export function assertValidInput(input, schema, { validator = new InputValidator(), allowUnknownFields = true } = {}) {
+export function assertValidInput(
+  input,
+  schema,
+  { validator = new InputValidator(), allowUnknownFields = true, unknownKeys } = {},
+) {
   const data = isPlainObject(input) ? input : {};
-  const { errors } = validator.validateSchema(data, schema);
-  if (!allowUnknownFields) {
-    for (const key of Object.keys(data)) {
-      if (!Object.hasOwn(schema, key)) errors.push({ field: key, code: "unknown", message: `${key} is not allowed` });
-    }
-  }
+  const mode = unknownKeys ?? (allowUnknownFields ? "allow" : "reject");
+  const { errors, data: cleaned } = validator.validateSchema(data, schema, { unknownKeys: mode });
   if (errors.length) {
     throw new SecurityError(SecurityErrorCode.INVALID_INPUT, "Request failed validation", { errors });
   }
-  return data;
+  return mode === "strip" ? cleaned : data;
 }
 
 /**
