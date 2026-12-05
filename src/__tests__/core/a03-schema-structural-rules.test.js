@@ -338,6 +338,31 @@ describe("R10 adapter: assertValidInput", () => {
       expect(`${mode}:32:${outcome(32, mode)}`).toBe(`${mode}:32:pass`);
       expect(`${mode}:33:${outcome(33, mode)}`).toBe(`${mode}:33:throw`);
     }
+
+    // Same bound with array shapes, including the type-mismatched leaf: the
+    // innermost rule is one array deeper than the payload, and reject walks
+    // only the arrays that exist. Strip must not charge on the rule alone.
+    const buildArrays = (arrays) => {
+      let rule = { type: "string" };
+      let payload = "leaf";
+      for (let i = 0; i <= arrays; i += 1) rule = { type: "array", items: rule };
+      for (let i = 0; i < arrays; i += 1) payload = [payload];
+      return { schema: { root: rule }, payload: { root: payload } };
+    };
+    const arrayOutcome = (arrays, mode) => {
+      const { schema, payload } = buildArrays(arrays);
+      try {
+        assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
+        return "pass";
+      } catch (error) {
+        expect(error.name).toBe("SecurityError");
+        return "throw";
+      }
+    };
+    for (const mode of ["reject", "strip"]) {
+      expect(`${mode}:array32:${arrayOutcome(32, mode)}`).toBe(`${mode}:array32:pass`);
+      expect(`${mode}:array33:${arrayOutcome(33, mode)}`).toBe(`${mode}:array33:throw`);
+    }
   });
 
   test("an unknown unknownKeys mode is refused even with a custom validator", () => {

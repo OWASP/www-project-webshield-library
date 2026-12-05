@@ -71,9 +71,13 @@ function stripItem(value, rule, depth) {
     return stripUnknown(value, rule.schema, depth);
   }
   if (rule.type === "array" && rule.items && Array.isArray(value)) {
-    // Object items stay at the array's level; only a nested array adds one.
-    const itemDepth = rule.items.type === "array" ? depth + 1 : depth;
-    return value.map((item) => stripItem(item, rule.items, itemDepth));
+    // Object items stay at the array's level, and a nested array only adds one
+    // when the payload item really is an array. Charging on the rule alone made
+    // a type-mismatched leaf throw in strip while reject walked past it.
+    return value.map((item) => {
+      const itemDepth = rule.items.type === "array" && Array.isArray(item) ? depth + 1 : depth;
+      return stripItem(item, rule.items, itemDepth);
+    });
   }
   return value;
 }
