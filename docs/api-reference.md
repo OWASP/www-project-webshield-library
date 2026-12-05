@@ -162,12 +162,37 @@ const cleanHtml = sanitizer.sanitizeHTML('<a href="javascript:alert(1)" onclick=
 
 const validator = new InputValidator();
 const validation = validator.validateSchema(
-  { email: "user@example.com", password: "secret-123" },
+  {
+    email: "user@example.com",
+    password: "secret-123",
+    passwordRepeat: "secret-123",
+    profile: { name: "Ada", bio: null },
+    items: [{ sku: "A-1", quantity: 2 }],
+    role: "admin" // not in the schema: stripped instead of persisted
+  },
   {
     email: { required: true, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
-    password: { required: true, minLength: 8 }
-  }
+    password: { required: true, minLength: 8 },
+    passwordRepeat: { required: true, equals: "password" },
+    profile: { type: "object", schema: { name: { type: "string" } } },
+    items: {
+      type: "array",
+      maxItems: 10,
+      items: {
+        type: "object",
+        schema: {
+          sku: { type: "string" },
+          quantity: { type: "number", integer: true, min: 1 }
+        }
+      }
+    }
+  },
+  { unknownKeys: "strip" }
 );
+// validation.data has no `role`; errors carry dotted paths such as items[0].quantity.
+// Depth and item caps default to maxDepth: 8 and maxItems: 1000.
+// A caller-supplied validator's strip/reject backstop stops at 32 levels and
+// reports maxDepth, so deep nesting cannot exhaust the stack.
 
 validator.validateEmail("user@example.com");
 validator.validateUrl("https://example.com/profile");
