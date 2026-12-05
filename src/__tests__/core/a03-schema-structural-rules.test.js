@@ -306,43 +306,37 @@ describe("R10 adapter: assertValidInput", () => {
     }
   });
 
-  test("reject and strip count depth the same way", () => {
+  test("reject and strip agree exactly at the 32-level boundary", () => {
     class StubValidator {
       validateSchema() {
         return { valid: true, errors: [] };
       }
     }
     const stub = new StubValidator();
-    const build = (depth) => {
+    const build = (containers) => {
       let rule = { type: "string" };
-      let payload = "x";
-      for (let i = 0; i < depth; i += 1) {
-        if (i % 2 === 0) {
-          rule = { type: "object", schema: { v: rule } };
-          payload = { v: payload };
-        } else {
-          rule = { type: "array", items: rule };
-          payload = [payload];
-        }
+      let payload = "leaf";
+      for (let i = 0; i < containers; i += 1) {
+        rule = { type: "object", schema: { v: rule } };
+        payload = { v: payload };
       }
       return { schema: { root: rule }, payload: { root: payload } };
     };
-    for (const depth of [5, 40, 200]) {
-      const { schema, payload } = build(depth);
-      const threw = {};
-      for (const mode of ["reject", "strip"]) {
-        threw[mode] = false;
-        try {
-          assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
-        } catch (error) {
-          threw[mode] = true;
-          expect(error.name).toBe("SecurityError");
-        }
+    const outcome = (containers, mode) => {
+      const { schema, payload } = build(containers);
+      try {
+        assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
+        return "pass";
+      } catch (error) {
+        expect(error.name).toBe("SecurityError");
+        return "throw";
       }
-      // The defect this pins: the same payload used to pass reject and fail
-      // strip. Both walks must count depth the same way, at every depth.
-      expect(`${depth}:${threw.reject}`).toBe(`${depth}:${threw.strip}`);
-      if (depth === 200) expect(threw.reject).toBe(true);
+    };
+    // 32 containers plus the scalar leaf: both modes must accept. The scalar
+    // leaf must not be charged, or strip throws while reject does not.
+    for (const mode of ["reject", "strip"]) {
+      expect(`${mode}:32:${outcome(32, mode)}`).toBe(`${mode}:32:pass`);
+      expect(`${mode}:33:${outcome(33, mode)}`).toBe(`${mode}:33:throw`);
     }
   });
 

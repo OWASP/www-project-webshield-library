@@ -82,7 +82,15 @@ function stripUnknown(input, schema, depth = 0) {
   if (depth > BACKSTOP_MAX_DEPTH) throw tooDeep();
   const cleaned = {};
   for (const key of Object.keys(schema)) {
-    if (Object.hasOwn(input, key)) cleaned[key] = stripItem(input[key], schema[key] ?? {}, depth + 1);
+    if (!Object.hasOwn(input, key)) continue;
+    const rule = schema[key] ?? {};
+    const value = input[key];
+    // Only a container occupies a level. Charging one for the scalar leaf made
+    // strip reject at 32 what reject accepted, because reject never counts it.
+    const container =
+      (rule.type === "object" && rule.schema && isPlainObject(value)) ||
+      (rule.type === "array" && rule.items && Array.isArray(value));
+    cleaned[key] = stripItem(value, rule, container ? depth + 1 : depth);
   }
   return cleaned;
 }
