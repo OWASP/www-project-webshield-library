@@ -102,7 +102,14 @@ export class InputValidator {
         errors.push({ field, code: "equals", message: `${field} must match ${rule.equals}` });
         continue;
       }
-      if (value === undefined || value === null) continue;
+      if (value === undefined) continue;
+      if (value === null) {
+        // Keep an explicit null for a schema-listed field: "clear this value"
+        // and "field absent" are different requests, and strip must not turn
+        // one into the other.
+        if (Object.hasOwn(input, key)) cleaned[key] = null;
+        continue;
+      }
       cleaned[key] = this.#validateValue(value, rule, config, field, level + 1, errors, input);
     }
 

@@ -18,14 +18,23 @@ function collectUnknownPaths(input, schema, path, target) {
     if (rule.type === "object" && rule.schema && isPlainObject(input[key])) {
       collectUnknownPaths(input[key], rule.schema, field, target);
     } else if (rule.type === "array" && rule.items && Array.isArray(input[key])) {
-      input[key].forEach((item, index) => {
-        if (isPlainObject(item) && rule.items.type === "object" && rule.items.schema) {
-          collectUnknownPaths(item, rule.items.schema, `${field}[${index}]`, target);
-        }
-      });
+      walkCollection(input[key], rule.items, field, target);
     }
   }
   return target;
+}
+
+// Arrays can nest arbitrarily, so descend through every array layer rather than
+// only the first one: a matrix of grouped lines is still a schema path.
+function walkCollection(items, rule, field, target) {
+  items.forEach((item, index) => {
+    const itemPath = `${field}[${index}]`;
+    if (rule.type === "object" && rule.schema && isPlainObject(item)) {
+      collectUnknownPaths(item, rule.schema, itemPath, target);
+    } else if (rule.type === "array" && rule.items && Array.isArray(item)) {
+      walkCollection(item, rule.items, itemPath, target);
+    }
+  });
 }
 
 function stripItem(value, rule) {

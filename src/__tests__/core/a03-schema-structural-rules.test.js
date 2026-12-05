@@ -233,12 +233,39 @@ describe("R10 adapter: assertValidInput", () => {
     const nested = {
       order: { type: "object", schema: { total: { type: "number" } } },
       lines: { type: "array", items: { type: "object", schema: { sku: { type: "string" } } } },
+      matrix: {
+        type: "array",
+        items: { type: "array", items: { type: "object", schema: { sku: { type: "string" } } } },
+      },
     };
-    const payload = { order: { total: 5, internal: "x" }, lines: [{ sku: "a", cost: 1 }] };
+    const payload = {
+      order: { total: 5, internal: "x" },
+      lines: [{ sku: "a", cost: 1 }],
+      matrix: [[{ sku: "a", cost: 7 }]],
+    };
     expect(assertValidInput(payload, nested, { unknownKeys: "strip", validator: legacy })).toEqual({
       order: { total: 5 },
       lines: [{ sku: "a" }],
+      matrix: [[{ sku: "a" }]],
     });
-    expect(() => assertValidInput(payload, nested, { allowUnknownFields: false, validator: legacy })).toThrow();
+    // The rejection must name the whole path, including both array indices.
+    try {
+      assertValidInput(payload, nested, { allowUnknownFields: false, validator: legacy });
+      throw new Error("expected the nested payload to be rejected");
+    } catch (error) {
+      expect(error.details.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: "order.internal", code: "unknown" }),
+          expect.objectContaining({ field: "lines[0].cost", code: "unknown" }),
+          expect.objectContaining({ field: "matrix[0][0].cost", code: "unknown" }),
+        ]),
+      );
+    }
+  });
+
+  test("strip keeps an explicit null for a schema-listed field", () => {
+    expect(
+      assertValidInput({ bio: null, name: "n" }, { bio: { type: "string" }, name: { type: "string" } }, { unknownKeys: "strip" }),
+    ).toEqual({ bio: null, name: "n" });
   });
 });
