@@ -187,6 +187,16 @@ describe("validate + sanitizeBody", () => {
     expect(() => validate(schema, { source: "params", unknownKeys: "strip" })).toThrow(TypeError);
   });
 
+  test("allow and reject leave a non-object body untouched", async () => {
+    const loose = { title: { type: "string" } };
+    const listed = await run([validate(loose), ok, errorHandler()], { method: "POST", body: ["x"] });
+    expect(listed.res.statusCode).toBe(200);
+    expect(listed.res.body.body).toEqual(["x"]);
+    const absent = await run([validate(loose), ok, errorHandler()], { method: "POST" });
+    expect(absent.res.statusCode).toBe(200);
+    expect(absent.res.body.body).toBeUndefined();
+  });
+
   test("sanitizes the listed body fields", async () => {
     const { res } = await run([validate({ title: { type: "string", maxLength: 40 } }), sanitizeBody(["title"]), ok, errorHandler()], {
       method: "POST",

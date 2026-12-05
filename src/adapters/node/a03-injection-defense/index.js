@@ -15,11 +15,10 @@ function isPlainObject(value) {
  * @param {{validator?: InputValidator, allowUnknownFields?: boolean, unknownKeys?: "allow"|"reject"|"strip"}} [options]
  *   `allowUnknownFields: false` is kept for compatibility and maps to
  *   `unknownKeys: "reject"`. `unknownKeys: "strip"` returns only the fields the
- *   schema lists, so the result is safe to hand to a model as a whole — that is
+ *   schema lists — at the top level and inside every nested `schema`. A bare
+ *   `type: "object"` rule is pass-through, so treat the result as model-safe
+ *   only when each object rule carries a nested schema. Top-level stripping is
  *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
- *   Stripping is as deep as the schema: an object rule needs a nested `schema`
- *   for its inner keys to be dropped, and a bare `type: "object"` is
- *   pass-through.
  */
 export function assertValidInput(
   input,

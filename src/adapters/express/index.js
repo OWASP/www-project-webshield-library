@@ -117,7 +117,10 @@ export function validate(schema, { source = "body", ...options } = {}) {
   }
   return middleware((req) => {
     const validated = assertValidInput(req[source], schema, options);
-    if (source === "body") req.body = validated;
+    // Only "strip" produces a result meant to replace the body; in allow and
+    // reject the returned value is the caller's own object, and assigning it
+    // would rewrite a non-object body to {} as a side effect.
+    if (source === "body" && options.unknownKeys === "strip") req.body = validated;
   });
 }
 

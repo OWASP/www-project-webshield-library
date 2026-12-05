@@ -87,6 +87,17 @@ describe("R10 validateSchema: cross-field equality", () => {
     expect(new InputValidator().validateSchema({ password: "same", passwordRepeat: "same" }, schema).valid).toBe(true);
     expect(new InputValidator().validateSchema({ passwordRepeat: "same" }, schema).valid).toBe(false);
   });
+
+  test("an omitted value is a mismatch when the field it must match is present", () => {
+    // The issue's own schema does not mark passwordRepeat required, so without
+    // this an omitted repeat would slip through untouched.
+    const result = new InputValidator().validateSchema({ password: "same" }, schema);
+    expect(result.errors).toEqual([
+      { field: "passwordRepeat", code: "equals", message: "passwordRepeat must match password" },
+    ]);
+    // Both absent: nothing to compare, and `required` is the rule for presence.
+    expect(new InputValidator().validateSchema({}, schema).valid).toBe(true);
+  });
 });
 
 describe("R10 validateSchema: nested data", () => {
@@ -153,6 +164,16 @@ describe("R10 validateSchema: nested data", () => {
     const validator = new InputValidator();
     expect(validator.validateSchema({ a: { x: "1" } }, nested, { maxDepth: 2 }).valid).toBe(true);
     expect(validator.validateSchema({ a: [{ x: "1" }] }, listed, { maxDepth: 2 }).valid).toBe(true);
+  });
+
+  test("a recursive array rule hits the depth cap instead of overflowing the stack", () => {
+    const rule = { type: "array" };
+    rule.items = rule;
+    let payload = [];
+    for (let i = 0; i < 1000; i += 1) payload = [payload];
+    const result = new InputValidator().validateSchema({ items: payload }, { items: rule }, { maxDepth: 3 });
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((error) => error.code === "maxDepth")).toBe(true);
   });
 });
 

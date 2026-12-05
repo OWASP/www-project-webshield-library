@@ -73,6 +73,17 @@ export class InputValidator {
         errors.push({ field, code: "required", message: `${field} is required` });
         continue;
       }
+      // `equals` means "must match that field", so an omitted value is a
+      // mismatch whenever the field it must match is present. Without this the
+      // issue's own password/repeat schema accepts a missing repeat.
+      if (
+        (value === undefined || value === null) &&
+        rule.equals !== undefined &&
+        input[rule.equals] !== undefined
+      ) {
+        errors.push({ field, code: "equals", message: `${field} must match ${rule.equals}` });
+        continue;
+      }
       if (value === undefined || value === null) continue;
       cleaned[key] = this.#validateValue(value, rule, config, field, level + 1, errors, input);
     }
@@ -158,8 +169,12 @@ export class InputValidator {
         return value;
       }
       if (!rule.items) return value;
+      // A nested array is another container and must advance the level, or a
+      // recursive array rule never reaches the cap. An object item is the
+      // array's own payload and keeps the current level (see F-5e1b2785).
+      const itemLevel = rule.items.type === "array" ? level + 1 : level;
       return value.map((item, index) =>
-        this.#validateValue(item, rule.items, config, `${field}[${index}]`, level, errors, value),
+        this.#validateValue(item, rule.items, config, `${field}[${index}]`, itemLevel, errors, value),
       );
     }
 
