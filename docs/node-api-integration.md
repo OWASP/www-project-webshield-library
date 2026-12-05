@@ -123,7 +123,7 @@ app.listen(3000);
 | `requirePermission(action, resource, checker)` | A01 | 403 `ACCESS_DENIED`, or 401 with no session. `resource` can be a function of `req`. `checker` is a `PermissionChecker` or the `createOwlClient()` result. |
 | `csrfProtection({ getExpectedToken?, cookieName?, headerName? })` | A08 | 403 `CSRF_INVALID` |
 | `issueCsrfToken(res, options?)` | A08 | n/a. Sets the `XSRF-TOKEN` cookie and returns the token. |
-| `validate(schema, { source?, allowUnknownFields?, validator? })` | A03 | 400 `INVALID_INPUT`, with an `errors` array (field, rule, message; never the submitted value) |
+| `validate(schema, { source?, allowUnknownFields?, unknownKeys?, validator? })` | A03 | 400 `INVALID_INPUT`, with an `errors` array (field, rule, message; never the submitted value). `unknownKeys: "strip"` returns only schema-listed fields and is body-only, because Express 5 query and params objects are read-only. |
 | `sanitizeBody(fields, { sanitizer? })` | A03 | n/a |
 | `guardOutboundUrl(getUrl, { guard? })` | A10 | 403 `SSRF_BLOCKED`, or 400 for a value that isn't a URL |
 | `errorHandler({ logger?, exposeMessages? })` | A09 | Sends JSON error responses. 5xx responses never include the error message. |
@@ -213,7 +213,7 @@ SSRF-guarded webhook), see
 | `authenticate(req, { verifyToken, getToken? })`, `extractBearerToken(req)` | A07 |
 | `checkPermission(...)`, `assertPermission(...)`, `toPermissionChecker(source)` | A01 |
 | `verifyCsrf(req, options)`, `issueCsrfToken(options)`, `generateCsrfToken()`, `isSafeMethod(req)` | A08 |
-| `assertValidInput(input, schema, options)`, `sanitizeFields(input, fields, options)` | A03 |
+| `assertValidInput(input, schema, options)`, `validate(schema, { source?, allowUnknownFields?, unknownKeys?, validator? })`, `sanitizeFields(input, fields, options)` | A03 |
 | `securityHeaders(overrides)`, `DEFAULT_SECURITY_HEADERS`, `assertHardened(config, options)` | A05 |
 | `assertSafeOutboundUrl(url, { guard })` | A10 |
 | `toErrorResponse(error, options)`, `statusForSecurityError(code)` | Errors |

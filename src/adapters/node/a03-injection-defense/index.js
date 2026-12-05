@@ -81,10 +81,13 @@ export function assertValidInput(
   const result = validator.validateSchema(data, schema, { unknownKeys: mode });
   const errors = [...(result.errors ?? [])];
 
-  if (mode === "reject") {
+  if (mode === "reject" && errors.length === 0) {
     // Backstop for a caller-supplied validator written against the old
     // two-argument contract: it ignores the options object, so the adapter
     // would otherwise silently lose the protection this option promises.
+    // Only run it on a payload the validator already accepted: walking a
+    // payload that failed the depth cap would traverse attacker-controlled
+    // nesting past maxDepth and exhaust the stack before we can throw.
     for (const field of collectUnknownPaths(data, schema, "", [])) {
       if (errors.some((error) => error.field === field && error.code === "unknown")) continue;
       errors.push({ field, code: "unknown", message: `${field} is not allowed` });

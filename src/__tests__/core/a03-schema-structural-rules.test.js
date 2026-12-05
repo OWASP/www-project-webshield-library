@@ -268,4 +268,19 @@ describe("R10 adapter: assertValidInput", () => {
       assertValidInput({ bio: null, name: "n" }, { bio: { type: "string" }, name: { type: "string" } }, { unknownKeys: "strip" }),
     ).toEqual({ bio: null, name: "n" });
   });
+
+  test("a payload past maxDepth is rejected instead of walked", () => {
+    const rule = { type: "array" };
+    rule.items = rule;
+    let payload = [];
+    for (let i = 0; i < 3000; i += 1) payload = [payload];
+    try {
+      assertValidInput({ items: payload }, { items: rule }, { unknownKeys: "reject" });
+      throw new Error("expected the deep payload to be rejected");
+    } catch (error) {
+      // A SecurityError reaches errorHandler as a 400; a RangeError is a 500.
+      expect(error.name).toBe("SecurityError");
+      expect(error.details.errors.some((entry) => entry.code === "maxDepth")).toBe(true);
+    }
+  });
 });
