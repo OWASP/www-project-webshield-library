@@ -13,6 +13,11 @@
  *   `type: "object"` rule is pass-through, so treat the result as model-safe
  *   only when each object rule carries a nested schema. Top-level stripping is
  *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
+ *
+ *   When a caller supplies its own `validator`, the adapter applies the mode
+ *   itself. That scan is bounded at 32 levels of nesting and reports a
+ *   `maxDepth` error beyond it, so a deeply nested body cannot exhaust the
+ *   stack; the bound is fixed rather than configurable.
  */
 export function assertValidInput(input: unknown, schema: Record<string, {
     required?: boolean;

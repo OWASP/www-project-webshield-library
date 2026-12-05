@@ -191,6 +191,8 @@ const validation = validator.validateSchema(
 );
 // validation.data has no `role`; errors carry dotted paths such as items[0].quantity.
 // Depth and item caps default to maxDepth: 8 and maxItems: 1000.
+// A caller-supplied validator's strip/reject backstop stops at 32 levels and
+// reports maxDepth, so deep nesting cannot exhaust the stack.
 
 validator.validateEmail("user@example.com");
 validator.validateUrl("https://example.com/profile");
