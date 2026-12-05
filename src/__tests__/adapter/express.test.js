@@ -173,6 +173,20 @@ describe("validate + sanitizeBody", () => {
     expect((await run(chain, { query: { q: "abc", admin: "1" } })).res.statusCode).toBe(400);
   });
 
+  test("unknownKeys: strip writes the cleaned body back to req.body", async () => {
+    const { res } = await run([validate(schema, { unknownKeys: "strip" }), ok, errorHandler()], {
+      method: "POST",
+      body: { title: "ok", role: "admin" }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.body).toEqual({ title: "ok" });
+  });
+
+  test("strip is refused for query and params, where its result would be discarded", () => {
+    expect(() => validate(schema, { source: "query", unknownKeys: "strip" })).toThrow(TypeError);
+    expect(() => validate(schema, { source: "params", unknownKeys: "strip" })).toThrow(TypeError);
+  });
+
   test("sanitizes the listed body fields", async () => {
     const { res } = await run([validate({ title: { type: "string", maxLength: 40 } }), sanitizeBody(["title"]), ok, errorHandler()], {
       method: "POST",

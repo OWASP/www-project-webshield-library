@@ -17,6 +17,9 @@ function isPlainObject(value) {
  *   `unknownKeys: "reject"`. `unknownKeys: "strip"` returns only the fields the
  *   schema lists, so the result is safe to hand to a model as a whole — that is
  *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
+ *   Stripping is as deep as the schema: an object rule needs a nested `schema`
+ *   for its inner keys to be dropped, and a bare `type: "object"` is
+ *   pass-through.
  */
 export function assertValidInput(
   input,
@@ -25,11 +28,34 @@ export function assertValidInput(
 ) {
   const data = isPlainObject(input) ? input : {};
   const mode = unknownKeys ?? (allowUnknownFields ? "allow" : "reject");
-  const { errors, data: cleaned } = validator.validateSchema(data, schema, { unknownKeys: mode });
+  const result = validator.validateSchema(data, schema, { unknownKeys: mode });
+  const errors = [...(result.errors ?? [])];
+
+  if (mode === "reject") {
+    // Backstop for a caller-supplied validator written against the old
+    // two-argument contract: it ignores the options object, so the adapter
+    // would otherwise silently lose the protection this option promises.
+    for (const key of Object.keys(data)) {
+      if (Object.hasOwn(schema, key)) continue;
+      if (errors.some((error) => error.field === key && error.code === "unknown")) continue;
+      errors.push({ field: key, code: "unknown", message: `${key} is not allowed` });
+    }
+  }
+
   if (errors.length) {
     throw new SecurityError(SecurityErrorCode.INVALID_INPUT, "Request failed validation", { errors });
   }
-  return mode === "strip" ? cleaned : data;
+
+  if (mode !== "strip") return data;
+  // Filter the result against the schema even when a validator returned
+  // `data`: a legacy validator ignores the options object and hands back the
+  // original object, unknown keys included.
+  const produced = isPlainObject(result.data) ? result.data : data;
+  const cleaned = {};
+  for (const key of Object.keys(schema)) {
+    if (Object.hasOwn(produced, key)) cleaned[key] = produced[key];
+  }
+  return cleaned;
 }
 
 /**

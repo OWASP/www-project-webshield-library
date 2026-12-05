@@ -32,6 +32,11 @@ export class InputValidator {
    * mentions — the mass-assignment hole behind Juice Shop's "Admin
    * Registration" attack: `"allow"` keeps today's behaviour, `"reject"` adds an
    * `unknown` error, `"strip"` drops them from the returned `data`.
+   *
+   * Stripping reaches only what the schema describes: give an object rule a
+   * nested `schema` to strip its inner keys. A bare `type: "object"` rule is
+   * pass-through, because without a schema the validator cannot know which
+   * inner keys are allowed.
    */
   validateSchema(input, schema, options = {}) {
     const config = resolveOptions(options);
@@ -47,8 +52,11 @@ export class InputValidator {
     };
   }
 
-  #validateObject(input, schema, config, path, depth, errors) {
-    if (depth > config.maxDepth) {
+  #validateObject(input, schema, config, path, level, errors) {
+    // `level` is this object's own nesting level (top level is 1), so an array
+    // of objects costs the same as the equivalent nested object: the array is
+    // one container and its item objects are not counted again.
+    if (level > config.maxDepth) {
       errors.push({
         field: path || "input",
         code: "maxDepth",
@@ -66,7 +74,7 @@ export class InputValidator {
         continue;
       }
       if (value === undefined || value === null) continue;
-      cleaned[key] = this.#validateValue(value, rule, config, field, depth, errors, input);
+      cleaned[key] = this.#validateValue(value, rule, config, field, level + 1, errors, input);
     }
 
     if (config.unknownKeys !== "allow") {
@@ -82,7 +90,7 @@ export class InputValidator {
     return cleaned;
   }
 
-  #validateValue(value, rule, config, field, depth, errors, siblings) {
+  #validateValue(value, rule, config, field, level, errors, siblings) {
     // typeof [] is "object" and typeof null is "object", so containers get an
     // explicit check before the generic typeof comparison.
     if (rule.type) {
@@ -130,17 +138,28 @@ export class InputValidator {
     }
 
     if (rule.type === "object" && rule.schema && isPlainObject(value)) {
-      return this.#validateObject(value, rule.schema, config, field, depth + 1, errors);
+      return this.#validateObject(value, rule.schema, config, field, level, errors);
     }
 
     if (rule.type === "array" && Array.isArray(value)) {
       const limit = rule.maxItems ?? config.maxItems;
+      if (level > config.maxDepth) {
+        errors.push({
+          field,
+          code: "maxDepth",
+          message: `${field} is nested more than ${config.maxDepth} levels deep`,
+        });
+        return value;
+      }
       if (value.length > limit) {
+        // Reject without walking the payload: the cap is meant to bound the
+        // work an untrusted array can cause, not just its validity.
         errors.push({ field, code: "maxItems", message: `${field} must have at most ${limit} items` });
+        return value;
       }
       if (!rule.items) return value;
       return value.map((item, index) =>
-        this.#validateValue(item, rule.items, config, `${field}[${index}]`, depth + 1, errors, value),
+        this.#validateValue(item, rule.items, config, `${field}[${index}]`, level, errors, value),
       );
     }
 

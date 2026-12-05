@@ -138,6 +138,33 @@ describe("R10 validateSchema: nested data", () => {
     });
     expect(result.errors).toContainEqual({ field: "ids", code: "maxItems", message: "ids must have at most 1000 items" });
   });
+
+  test("an over-limit array is rejected without walking its items", () => {
+    const schema = { items: { type: "array", maxItems: 2, items: { type: "string", maxLength: 1 } } };
+    // The third element is an invalid number: if the cap short-circuits, the
+    // only error is maxItems; if it walks the array, a type error appears too.
+    const result = new InputValidator().validateSchema({ items: ["ok", 12345, "x"] }, schema);
+    expect(result.errors).toEqual([{ field: "items", code: "maxItems", message: "items must have at most 2 items" }]);
+  });
+
+  test("an array of objects costs the same depth as the equivalent nested object", () => {
+    const nested = { a: { type: "object", schema: { x: { type: "string" } } } };
+    const listed = { a: { type: "array", items: { type: "object", schema: { x: { type: "string" } } } } };
+    const validator = new InputValidator();
+    expect(validator.validateSchema({ a: { x: "1" } }, nested, { maxDepth: 2 }).valid).toBe(true);
+    expect(validator.validateSchema({ a: [{ x: "1" }] }, listed, { maxDepth: 2 }).valid).toBe(true);
+  });
+});
+
+describe("R10 validateSchema: strip is as deep as the schema", () => {
+  test("a bare object rule is pass-through, because its inner keys are unknown", () => {
+    const result = new InputValidator().validateSchema(
+      { profile: { name: "a", role: "admin" } },
+      { profile: { type: "object" } },
+      { unknownKeys: "strip" },
+    );
+    expect(result.data).toEqual({ profile: { name: "a", role: "admin" } });
+  });
 });
 
 describe("R10 adapter: assertValidInput", () => {
@@ -150,5 +177,20 @@ describe("R10 adapter: assertValidInput", () => {
   test("allowUnknownFields: false still throws, now via unknownKeys: reject", () => {
     expect(() => assertValidInput({ title: "ok", role: "admin" }, schema, { allowUnknownFields: false })).toThrow();
     expect(assertValidInput({ title: "ok", role: "admin" }, schema, { unknownKeys: "strip" })).not.toHaveProperty("role");
+  });
+
+  test("a validator written against the old two-argument contract cannot disable reject or strip", () => {
+    // The `validator` option is public, so a subclass may predate the options
+    // object and ignore it. The adapter keeps its own backstop for both modes.
+    class LegacyValidator {
+      validateSchema(input, ruleSchema) {
+        return new InputValidator().validateSchema(input, ruleSchema);
+      }
+    }
+    const legacy = new LegacyValidator();
+    expect(() => assertValidInput({ title: "ok", role: "admin" }, schema, { allowUnknownFields: false, validator: legacy })).toThrow();
+    expect(assertValidInput({ title: "ok", role: "admin" }, schema, { unknownKeys: "strip", validator: legacy })).toEqual({
+      title: "ok",
+    });
   });
 });
