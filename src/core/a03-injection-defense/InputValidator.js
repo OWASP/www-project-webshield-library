@@ -38,7 +38,7 @@ export class InputValidator {
    * pass-through, because without a schema the validator cannot know which
    * inner keys are allowed.
    *
-   * @param {Record<string, any>} input
+   * @param {unknown} input
    * @param {Record<string, {
    *   required?: boolean,
    *   type?: "string" | "number" | "boolean" | "object" | "array",

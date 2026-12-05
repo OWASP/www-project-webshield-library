@@ -17,7 +17,7 @@ export class InputValidator {
      * pass-through, because without a schema the validator cannot know which
      * inner keys are allowed.
      *
-     * @param {Record<string, any>} input
+     * @param {unknown} input
      * @param {Record<string, {
      *   required?: boolean,
      *   type?: "string" | "number" | "boolean" | "object" | "array",
@@ -35,7 +35,7 @@ export class InputValidator {
      * @param {{unknownKeys?: "allow" | "reject" | "strip", maxDepth?: number, maxItems?: number}} [options]
      * @returns {{valid: boolean, errors: {field: string, code: string, message: string}[], data: Record<string, any>}}
      */
-    validateSchema(input: Record<string, any>, schema: Record<string, {
+    validateSchema(input: unknown, schema: Record<string, {
         required?: boolean;
         type?: "string" | "number" | "boolean" | "object" | "array";
         minLength?: number;

@@ -103,6 +103,8 @@ describe("R10 validateSchema: cross-field equality", () => {
     const result = new InputValidator().validateSchema({ password: null, passwordRepeat: null }, schema);
     expect(result.valid).toBe(true);
     expect(new InputValidator().validateSchema({ password: null }, schema).valid).toBe(true);
+    // Null against a real value is still a mismatch and must stay one.
+    expect(new InputValidator().validateSchema({ password: "x", passwordRepeat: null }, schema).valid).toBe(false);
   });
 });
 
@@ -219,5 +221,24 @@ describe("R10 adapter: assertValidInput", () => {
     expect(assertValidInput({ title: "ok", role: "admin" }, schema, { unknownKeys: "strip", validator: legacy })).toEqual({
       title: "ok",
     });
+  });
+
+  test("the backstops reach nested unknown keys with a legacy validator", () => {
+    class LegacyValidator {
+      validateSchema(input, ruleSchema) {
+        return new InputValidator().validateSchema(input, ruleSchema);
+      }
+    }
+    const legacy = new LegacyValidator();
+    const nested = {
+      order: { type: "object", schema: { total: { type: "number" } } },
+      lines: { type: "array", items: { type: "object", schema: { sku: { type: "string" } } } },
+    };
+    const payload = { order: { total: 5, internal: "x" }, lines: [{ sku: "a", cost: 1 }] };
+    expect(assertValidInput(payload, nested, { unknownKeys: "strip", validator: legacy })).toEqual({
+      order: { total: 5 },
+      lines: [{ sku: "a" }],
+    });
+    expect(() => assertValidInput(payload, nested, { allowUnknownFields: false, validator: legacy })).toThrow();
   });
 });

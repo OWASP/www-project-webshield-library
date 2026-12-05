@@ -4,6 +4,48 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+// Backstop helpers for a caller-supplied validator written against the old
+// two-argument contract: it ignores the options object, so strip and reject
+// have to be applied here, at every depth the schema describes.
+function collectUnknownPaths(input, schema, path, target) {
+  for (const key of Object.keys(input)) {
+    const field = path ? `${path}.${key}` : key;
+    if (!Object.hasOwn(schema, key)) {
+      target.push(field);
+      continue;
+    }
+    const rule = schema[key] ?? {};
+    if (rule.type === "object" && rule.schema && isPlainObject(input[key])) {
+      collectUnknownPaths(input[key], rule.schema, field, target);
+    } else if (rule.type === "array" && rule.items && Array.isArray(input[key])) {
+      input[key].forEach((item, index) => {
+        if (isPlainObject(item) && rule.items.type === "object" && rule.items.schema) {
+          collectUnknownPaths(item, rule.items.schema, `${field}[${index}]`, target);
+        }
+      });
+    }
+  }
+  return target;
+}
+
+function stripItem(value, rule) {
+  if (rule.type === "object" && rule.schema && isPlainObject(value)) {
+    return stripUnknown(value, rule.schema);
+  }
+  if (rule.type === "array" && rule.items && Array.isArray(value)) {
+    return value.map((item) => stripItem(item, rule.items));
+  }
+  return value;
+}
+
+function stripUnknown(input, schema) {
+  const cleaned = {};
+  for (const key of Object.keys(schema)) {
+    if (Object.hasOwn(input, key)) cleaned[key] = stripItem(input[key], schema[key] ?? {});
+  }
+  return cleaned;
+}
+
 /**
  * Validates request input against an `InputValidator` schema and throws
  * `INVALID_INPUT` (carrying the per-field errors) when it fails. A body that
@@ -34,10 +76,9 @@ export function assertValidInput(
     // Backstop for a caller-supplied validator written against the old
     // two-argument contract: it ignores the options object, so the adapter
     // would otherwise silently lose the protection this option promises.
-    for (const key of Object.keys(data)) {
-      if (Object.hasOwn(schema, key)) continue;
-      if (errors.some((error) => error.field === key && error.code === "unknown")) continue;
-      errors.push({ field: key, code: "unknown", message: `${key} is not allowed` });
+    for (const field of collectUnknownPaths(data, schema, "", [])) {
+      if (errors.some((error) => error.field === field && error.code === "unknown")) continue;
+      errors.push({ field, code: "unknown", message: `${field} is not allowed` });
     }
   }
 
@@ -46,15 +87,9 @@ export function assertValidInput(
   }
 
   if (mode !== "strip") return data;
-  // Filter the result against the schema even when a validator returned
-  // `data`: a legacy validator ignores the options object and hands back the
-  // original object, unknown keys included.
-  const produced = isPlainObject(result.data) ? result.data : data;
-  const cleaned = {};
-  for (const key of Object.keys(schema)) {
-    if (Object.hasOwn(produced, key)) cleaned[key] = produced[key];
-  }
-  return cleaned;
+  // Apply the strip here too, at the same depth the schema describes: a legacy
+  // validator hands back the original object, unknown keys included.
+  return stripUnknown(isPlainObject(result.data) ? result.data : data, schema);
 }
 
 /**
