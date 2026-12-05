@@ -403,3 +403,21 @@ describe("R10 adapter: assertValidInput", () => {
     })).toThrow(TypeError);
   });
 });
+
+describe("R10: existing schemas behave exactly as before", () => {
+  test("a bare object rule still accepts an array", () => {
+    expect(new InputValidator().validateSchema({ profile: [] }, { profile: { type: "object" } }).valid).toBe(true);
+  });
+
+  test("a zero length bound is still skipped", () => {
+    expect(new InputValidator().validateSchema({ name: "abc" }, { name: { maxLength: 0 } }).valid).toBe(true);
+  });
+
+  test("the nested object form is new, so it is strict about arrays", () => {
+    const result = new InputValidator().validateSchema(
+      { profile: [] },
+      { profile: { type: "object", schema: { role: { type: "string" } } } },
+    );
+    expect(result.errors).toEqual([{ field: "profile", code: "type", message: "profile must be object" }]);
+  });
+});

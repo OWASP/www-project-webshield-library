@@ -134,7 +134,10 @@ export class InputValidator {
         rule.type === "array"
           ? Array.isArray(value)
           : rule.type === "object"
-            ? isPlainObject(value)
+            // Compatibility: a bare object rule accepted arrays on `main`
+            // (typeof [] === "object"). Only the new nested form is strict,
+            // because it has inner keys to check.
+            ? isPlainObject(value) || (!rule.schema && Array.isArray(value))
             : typeof value === rule.type;
       if (!matches) {
         errors.push({ field, code: "type", message: `${field} must be ${rule.type}` });
@@ -156,10 +159,13 @@ export class InputValidator {
       }
     }
 
-    if (rule.minLength !== undefined && String(value).length < rule.minLength) {
+    // Truthiness keeps the pre-existing behaviour for a zero bound: `main`
+    // skipped `minLength: 0` / `maxLength: 0`, and existing schemas must not
+    // start failing because this branch touched the line.
+    if (rule.minLength && String(value).length < rule.minLength) {
       errors.push({ field, code: "minLength", message: `${field} must be at least ${rule.minLength}` });
     }
-    if (rule.maxLength !== undefined && String(value).length > rule.maxLength) {
+    if (rule.maxLength && String(value).length > rule.maxLength) {
       errors.push({ field, code: "maxLength", message: `${field} must be at most ${rule.maxLength}` });
     }
     // A copy without the g/y flags: those make RegExp#test() stateful (lastIndex),
