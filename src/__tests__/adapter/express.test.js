@@ -10,6 +10,7 @@ import {
   issueCsrfToken,
   requireAuth,
   requirePermission,
+  safeRedirect,
   sanitizeBody,
   securityHeaders,
   validate
@@ -212,6 +213,70 @@ describe("guardOutboundUrl", () => {
   test("403 for an internal target, 400 for a non-URL", async () => {
     expect((await run(chain, { method: "POST", body: { webhookUrl: "https://intranet.example.com" } })).res.statusCode).toBe(403);
     expect((await run(chain, { method: "POST", body: { webhookUrl: 42 } })).res.statusCode).toBe(400);
+  });
+});
+
+describe("safeRedirect", () => {
+  // Express's res.redirect(status, url) sets the Location header and ends the response.
+  function redirectRes(req) {
+    const res = createRes();
+    res.req = req;
+    res.redirect = (status, url) => {
+      res.statusCode = status;
+      res.setHeader("Location", url);
+      res.end();
+    };
+    return res;
+  }
+  const options = {
+    allowOrigins: ["https://docs.example"],
+    allowUrls: ["https://github.com/juice-shop/juice-shop"],
+    fallback: "/"
+  };
+
+  test.each([
+    ["/account", "/account"],
+    ["https://docs.example/guide", "https://docs.example/guide"],
+    ["HTTPS://Docs.Example", "https://docs.example/"],
+    ["https://github.com/juice-shop/juice-shop", "https://github.com/juice-shop/juice-shop"]
+  ])("redirects to the allowed target %j", (target, location) => {
+    const res = redirectRes({ method: "GET", url: "/redirect", headers: {} });
+    expect(safeRedirect(res, target, options).allowed).toBe(true);
+    expect(res.statusCode).toBe(302);
+    expect(res.getHeader("Location")).toBe(location);
+  });
+
+  test.each([
+    "https://evil.example",
+    "https://evil.example?x=https://github.com/juice-shop/juice-shop",
+    "//evil.example",
+    "/\\evil.example",
+    "/\t/evil.example",
+    "https://docs.example@evil.example",
+    "javascript:alert(1)",
+    "/%2F%2Fevil.example"
+  ])("sends %j to the fallback and logs it", (target) => {
+    const entries = [];
+    const logger = new SecurityLogger({ sink: (entry) => entries.push(entry) });
+    const res = redirectRes({ method: "GET", url: "/redirect?to=x", headers: {} });
+    expect(safeRedirect(res, target, { ...options, logger }).allowed).toBe(false);
+    expect(res.getHeader("Location")).toBe("/");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ level: "warn", event: "security.redirect_blocked", details: { path: "/redirect", fallback: "/" } });
+  });
+
+  test("NodeGoat: /learn?url=https://evil.example lands on the fallback page", () => {
+    const learn = (req, res) => safeRedirect(res, req.query.url, { fallback: "/learn/start" });
+    const req = { method: "GET", url: "/learn?url=https%3A%2F%2Fevil.example", headers: {}, query: { url: "https://evil.example" } };
+    const res = redirectRes(req);
+    learn(req, res);
+    expect(res.getHeader("Location")).toBe("/learn/start");
+  });
+
+  test("uses the given status code", () => {
+    const res = redirectRes({ method: "GET", url: "/", headers: {} });
+    safeRedirect(res, "/account", { status: 303 });
+    expect(res.statusCode).toBe(303);
   });
 });
 

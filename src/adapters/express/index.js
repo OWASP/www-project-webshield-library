@@ -3,6 +3,7 @@ import {
   assertSafeOutboundUrl,
   assertValidInput,
   authenticate,
+  checkRedirect,
   issueCsrfToken as issueCsrfCookie,
   logRequestError,
   sanitizeFields,
@@ -70,6 +71,24 @@ export function requirePermission(action, resource, checkerSource) {
     const target = typeof resource === "function" ? resource(req) : resource;
     assertPermission({ session: req.owl?.session, action, resource: target }, checker);
   });
+}
+
+/**
+ * Redirects to `target` (e.g. `req.query.to`) only if it is an internal path,
+ * on an origin in `allowOrigins`, or equal to a URL in `allowUrls`; otherwise
+ * redirects to `fallback` (default `"/"`) and logs the attempt through `logger`
+ * as `security.redirect_blocked`. Returns the decision.
+ *
+ * @param {any} res Express response
+ * @param {unknown} target
+ * @param {Omit<NonNullable<Parameters<typeof checkRedirect>[1]>, "req"> & {status?: number}} [options]
+ *   `status` defaults to 302
+ * @returns {ReturnType<typeof checkRedirect>}
+ */
+export function safeRedirect(res, target, { status = 302, ...options } = {}) {
+  const decision = checkRedirect(target, { ...options, req: res.req });
+  res.redirect(status, decision.url);
+  return decision;
 }
 
 // --- A08 Data Integrity (CSRF) -----------------------------------------------

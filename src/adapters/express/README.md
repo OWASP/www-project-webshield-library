@@ -51,7 +51,7 @@ app.use(errorHandler({ logger }));
 
 | Category | Export |
 |---|---|
-| A01 Access Control | `requirePermission(action, resource, checker)` |
+| A01 Access Control | `requirePermission(action, resource, checker)`, `safeRedirect(res, target, { allowOrigins, allowUrls, fallback, logger })` |
 | A03 Injection Defense | `validate(schema, options)`, `sanitizeBody(fields, options)` |
 | A05 Security Misconfiguration | `securityHeaders(overrides)`, `assertHardened(config, options)` |
 | A07 Auth Session | `requireAuth({ verifyToken })` |
