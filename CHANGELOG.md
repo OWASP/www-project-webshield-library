@@ -19,6 +19,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
 
+### Security
+
+- A03: `InputValidator.validateSchema` no longer tests a field's `pattern` once the value has failed its `type`, `minLength` or `maxLength` check. Before, a `maxLength` rule reported the oversized value and then still ran the regex on all of it, so a backtracking pattern such as `/^([0-9]+)+#$/` could block the event loop for seconds even with a length limit in place (roadmap R2). Behavior change: a value that fails its type or length check no longer also gets a `pattern` error. The check order is documented in the API reference.
+
 ## [2.0.0] — 2026-10-04
 
 ### Added

@@ -175,6 +175,8 @@ validator.validateLength("secret-123", { min: 8, max: 64 });
 console.log(cleanHtml, validation.valid, INJECTION_DEFENSE_TYPES);
 ```
 
+`validateSchema` checks each field in this order: `required`, `type`, `minLength`, `maxLength`, `pattern`. A field's `pattern` is only tested when the value passed its `type` and length checks, so a value that fails those gets no `pattern` error. Give a field with a complex `pattern` a `maxLength`: an oversized value is then rejected before the regex runs, which keeps a slow (backtracking) pattern from blocking the event loop. The other fields are still checked.
+
 ### A04 Insecure Design Guard
 
 ```js
