@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { InputSanitizer, InputValidator } from "../../core/a03-injection-defense/index.js";
 
 describe("A03 injection defense", () => {
@@ -115,6 +115,70 @@ describe("A03 injection defense", () => {
     const results = [1, 2, 3].map(() => validator.validateSchema({ code: "ABC" }, schema).valid);
     expect(results).toEqual([true, true, true]);
     expect(schema.code.pattern.lastIndex).toBe(0);
+  });
+
+  describe("validateSchema skips the pattern once a field failed its type or length check (R2)", () => {
+    // NodeGoat's routing-number pattern: a nested repeat that backtracks exponentially
+    // on a run of digits without the trailing "#".
+    const slowPattern = /^([0-9]+)+#$/;
+    const schema = { routing: { type: "string", maxLength: 9, pattern: slowPattern } };
+
+    test("an oversized value gets only the maxLength error and the regex never runs", () => {
+      const validator = new InputValidator();
+      const testSpy = jest.spyOn(RegExp.prototype, "test");
+      let output;
+      let elapsed;
+      try {
+        const start = performance.now();
+        output = validator.validateSchema({ routing: "0".repeat(50_000) }, schema);
+        elapsed = performance.now() - start;
+      } finally {
+        testSpy.mockRestore();
+      }
+      expect(testSpy).not.toHaveBeenCalled();
+      expect(elapsed).toBeLessThan(50);
+      expect(output).toEqual({
+        valid: false,
+        errors: [{ field: "routing", code: "maxLength", message: "routing must be at most 9" }]
+      });
+    });
+
+    test("a value within the length limit is still checked against the pattern", () => {
+      const validator = new InputValidator();
+      expect(validator.validateSchema({ routing: "12345678#" }, schema)).toEqual({ valid: true, errors: [] });
+      expect(validator.validateSchema({ routing: "123456789" }, schema).errors).toEqual([
+        { field: "routing", code: "pattern", message: "routing format is invalid" }
+      ]);
+    });
+
+    test("a type or minLength failure also skips the pattern", () => {
+      const validator = new InputValidator();
+      const codeSchema = { code: { type: "string", minLength: 3, pattern: /^[A-Z]+$/ } };
+      expect(validator.validateSchema({ code: 12 }, codeSchema).errors.map((error) => error.code)).toEqual([
+        "type",
+        "minLength"
+      ]);
+      expect(validator.validateSchema({ code: "ab" }, codeSchema).errors.map((error) => error.code)).toEqual([
+        "minLength"
+      ]);
+    });
+
+    test("other fields are still checked when one field stops early", () => {
+      const validator = new InputValidator();
+      const output = validator.validateSchema(
+        { routing: "0".repeat(50_000), email: "bad", name: "" },
+        {
+          ...schema,
+          email: { required: true, pattern: /^[^@\s]+@[^@\s]+$/ },
+          name: { required: true }
+        }
+      );
+      expect(output.errors).toEqual([
+        { field: "routing", code: "maxLength", message: "routing must be at most 9" },
+        { field: "email", code: "pattern", message: "email format is invalid" },
+        { field: "name", code: "required", message: "name is required" }
+      ]);
+    });
   });
 
   test("moderate profile drops class unless the class name is allowlisted", () => {
