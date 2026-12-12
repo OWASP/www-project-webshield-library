@@ -118,25 +118,21 @@ describe("A03 injection defense", () => {
   });
 
   describe("validateSchema skips the pattern once a field failed its type or length check (R2)", () => {
-    // NodeGoat's routing-number pattern: a nested repeat that backtracks exponentially
-    // on a run of digits without the trailing "#".
-    const slowPattern = /^([0-9]+)+#$/;
-    const schema = { routing: { type: "string", maxLength: 9, pattern: slowPattern } };
+    // Shaped like NodeGoat's routing-number rule. Theirs nests the repeat, so it backtracks
+    // exponentially on a long run of digits; this linear form keeps the suite free of a
+    // ReDoS pattern. The RegExp#test spy is what shows the pattern is never reached.
+    const schema = { routing: { type: "string", maxLength: 9, pattern: /^[0-9]+#$/ } };
 
     test("an oversized value gets only the maxLength error and the regex never runs", () => {
       const validator = new InputValidator();
       const testSpy = jest.spyOn(RegExp.prototype, "test");
       let output;
-      let elapsed;
       try {
-        const start = performance.now();
         output = validator.validateSchema({ routing: "0".repeat(50_000) }, schema);
-        elapsed = performance.now() - start;
       } finally {
         testSpy.mockRestore();
       }
       expect(testSpy).not.toHaveBeenCalled();
-      expect(elapsed).toBeLessThan(50);
       expect(output).toEqual({
         valid: false,
         errors: [{ field: "routing", code: "maxLength", message: "routing must be at most 9" }]
