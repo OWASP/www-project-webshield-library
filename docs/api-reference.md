@@ -175,6 +175,46 @@ validator.validateLength("secret-123", { min: 8, max: 64 });
 console.log(cleanHtml, validation.valid, INJECTION_DEFENSE_TYPES);
 ```
 
+#### Parameterized SQL: `sql`
+
+`sql` is a tagged template. Every `${...}` becomes a placeholder, and its value is sent to the database separately from the query text, so user input can never change the query.
+
+```js
+import { sql, toPostgres, toSequelize } from "@owasp-webshield/core";
+
+const q = sql`SELECT * FROM Users WHERE email = ${email} AND password = ${hash}`;
+// q.text   === "SELECT * FROM Users WHERE email = ? AND password = ?"  (no user input)
+// q.values  -> [email, hash]                                            (sent separately)
+
+await db.query(q.text, q.values);          // mysql2, sqlite (? placeholders)
+await pg.query(...toPostgres(q));          // node-postgres ($1, $2, ...)
+await sequelize.query(...toSequelize(q, { type: QueryTypes.SELECT })); // bound parameters (bind)
+```
+
+Helpers for the parts a placeholder can't cover:
+
+```js
+// Table and column names can't be parameters: only names on the allow list are accepted.
+sql`SELECT * FROM Products ORDER BY ${sql.identifier(sortBy, { allow: ["name", "price"] })}`;
+
+// IN lists: (?, ?, ?). An empty list throws (IN () is invalid SQL); over 1000 items throws (set { max }).
+sql`SELECT * FROM Products WHERE id IN ${sql.in(ids)}`;
+
+// LIKE: % and _ in the term match literally. Renders "? ESCAPE '!'", so put it right after LIKE.
+sql`SELECT * FROM Products WHERE name LIKE ${sql.like(term, "contains")}`; // or startsWith, endsWith, exact
+
+// Build queries from pieces: a sql value is spliced in as SQL and its values stay separate.
+const active = sql`deletedAt IS NULL`;
+sql`SELECT * FROM Products WHERE ${active} AND price < ${max}`;
+```
+
+- Only queries built by `sql` (and its helpers) are spliced in as SQL. Any other object, such as `{ "text": "1=1 --" }` from a request body, is a value.
+- `sql` must be used as a tag. `sql("SELECT ... " + input)` throws, because that string would be query text.
+- `undefined` as a value throws; pass `null` for SQL `NULL`.
+- `sql.identifier` and `sql.in` refuse bad input with a `SecurityError` (`INVALID_INPUT`); misuse such as a missing allow list is a `TypeError`.
+
+**Why validation isn't enough.** `validateEmail` accepts `admin@juice-sh.op'--`, and even a strict check has to allow `o'brien@example.com`. An input can be valid for its field and still end a quoted string inside a query. Validation keeps bad data out of your records; only sending values separately from the query text stops SQL injection.
+
 ### A04 Insecure Design Guard
 
 ```js
