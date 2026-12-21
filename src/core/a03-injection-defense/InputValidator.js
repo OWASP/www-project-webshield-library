@@ -1,4 +1,10 @@
 export class InputValidator {
+  /**
+   * Checks each field in this order: required, type, minLength, maxLength, pattern.
+   * The pattern is only tested when the value passed its type and length checks,
+   * so a maxLength rule keeps an oversized value away from a slow (backtracking)
+   * regex. The other fields are still checked.
+   */
   validateSchema(input, schema) {
     const errors = [];
     for (const [key, rule] of Object.entries(schema)) {
@@ -9,6 +15,7 @@ export class InputValidator {
       }
       if (value === undefined || value === null) continue;
 
+      const errorCount = errors.length;
       if (rule.type && typeof value !== rule.type) {
         errors.push({ field: key, code: "type", message: `${key} must be ${rule.type}` });
       }
@@ -18,6 +25,7 @@ export class InputValidator {
       if (rule.maxLength && String(value).length > rule.maxLength) {
         errors.push({ field: key, code: "maxLength", message: `${key} must be at most ${rule.maxLength}` });
       }
+      if (errors.length > errorCount) continue;
       // A copy without the g/y flags: those make RegExp#test() stateful (lastIndex),
       // so the same valid value would alternately pass and fail.
       const pattern = rule.pattern && new RegExp(rule.pattern.source, rule.pattern.flags.replace(/[gy]/g, ""));
