@@ -18,6 +18,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
+- `validateSchema` accepts `unknownKeys: "allow" | "reject" | "strip"` for
+  fields the schema does not list, `min` / `max` / `integer` on number rules,
+  `equals` for cross-field equality, and nested `type: "object"` / `type:
+  "array"` rules with `schema`, `items` and `maxItems`. Depth (`maxDepth`) and
+  item (`maxItems`) caps bound the work a payload can cause, and errors carry
+  dotted paths (`items[1].sku`). The Node adapter's `allowUnknownFields: false`
+  now maps to `unknownKeys: "reject"`, and the Express `validate()` middleware
+  writes a stripped body back to `req.body`.
+
+`type: "object"` without a nested `schema` still accepts arrays, as it did
+before; only the new nested form is strict.
 
 ## [2.0.0] — 2026-10-04
 

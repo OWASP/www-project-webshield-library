@@ -109,8 +109,18 @@ export function issueCsrfToken(res, options) {
  * @param {Parameters<typeof assertValidInput>[2] & {source?: "body"|"query"|"params"}} [options]
  */
 export function validate(schema, { source = "body", ...options } = {}) {
+  if (options.unknownKeys === "strip" && source !== "body") {
+    // Express 5 exposes req.query/req.params through read-only getters, and a
+    // "strip" whose result is thrown away would be a silent no-op -- the exact
+    // mass-assignment hole this option exists to close.
+    throw new TypeError("unknownKeys: 'strip' is only supported for source: 'body'");
+  }
   return middleware((req) => {
-    assertValidInput(req[source], schema, options);
+    const validated = assertValidInput(req[source], schema, options);
+    // Only "strip" produces a result meant to replace the body; in allow and
+    // reject the returned value is the caller's own object, and assigning it
+    // would rewrite a non-object body to {} as a side effect.
+    if (source === "body" && options.unknownKeys === "strip") req.body = validated;
   });
 }
 

@@ -173,6 +173,30 @@ describe("validate + sanitizeBody", () => {
     expect((await run(chain, { query: { q: "abc", admin: "1" } })).res.statusCode).toBe(400);
   });
 
+  test("unknownKeys: strip writes the cleaned body back to req.body", async () => {
+    const { res } = await run([validate(schema, { unknownKeys: "strip" }), ok, errorHandler()], {
+      method: "POST",
+      body: { title: "ok", role: "admin" }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.body).toEqual({ title: "ok" });
+  });
+
+  test("strip is refused for query and params, where its result would be discarded", () => {
+    expect(() => validate(schema, { source: "query", unknownKeys: "strip" })).toThrow(TypeError);
+    expect(() => validate(schema, { source: "params", unknownKeys: "strip" })).toThrow(TypeError);
+  });
+
+  test("allow and reject leave a non-object body untouched", async () => {
+    const loose = { title: { type: "string" } };
+    const listed = await run([validate(loose), ok, errorHandler()], { method: "POST", body: ["x"] });
+    expect(listed.res.statusCode).toBe(200);
+    expect(listed.res.body.body).toEqual(["x"]);
+    const absent = await run([validate(loose), ok, errorHandler()], { method: "POST" });
+    expect(absent.res.statusCode).toBe(200);
+    expect(absent.res.body.body).toBeUndefined();
+  });
+
   test("sanitizes the listed body fields", async () => {
     const { res } = await run([validate({ title: { type: "string", maxLength: 40 } }), sanitizeBody(["title"]), ok, errorHandler()], {
       method: "POST",
