@@ -17,6 +17,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A03: `sql` tagged template for parameterized queries (R11). Interpolated values become placeholders and travel separately as `values`; `toPostgres` gives node-postgres `$n` arguments and `toSequelize` gives Sequelize bound parameters (`bind`). Helpers: `sql.identifier` (allowlisted table/column names), `sql.in` (non-empty, capped `IN` lists) and `sql.like` (`%`/`_` matched literally). Only queries built by `sql` are spliced as SQL.
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
 
 ## [2.0.0] — 2026-10-04
