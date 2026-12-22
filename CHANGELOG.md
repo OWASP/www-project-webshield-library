@@ -17,6 +17,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A01: `resolveSafeRedirect(target, { allowOrigins, allowUrls, fallback })` in core, `checkRedirect()` in `@owasp-webshield/node` and `safeRedirect(res, target, options)` in `@owasp-webshield/express`, against open redirects. Only internal paths, origins in `allowOrigins` (compared exactly after URL parsing, so host case doesn't matter) and exact URLs in `allowUrls` are followed; protocol-relative and backslash paths, control characters, credentials in the URL, non-http(s) schemes and paths that turn protocol-relative after dot-segment resolution or one more percent-decode go to the fallback, and the server helpers log the attempt as `security.redirect_blocked`.
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
 
 ## [2.0.0] — 2026-10-04

@@ -121,6 +121,7 @@ app.listen(3000);
 | `securityHeaders(overrides?)` | A05 | n/a. Sets CSP, HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, COOP/CORP and `Permissions-Policy`, and removes `X-Powered-By`. An override of `false` drops a header. The default CSP suits a JSON API; pass your own for HTML. |
 | `requireAuth({ verifyToken, getToken? })` | A07 | 401 `AUTH_REQUIRED`, with `WWW-Authenticate: Bearer` |
 | `requirePermission(action, resource, checker)` | A01 | 403 `ACCESS_DENIED`, or 401 with no session. `resource` can be a function of `req`. `checker` is a `PermissionChecker` or the `createOwlClient()` result. |
+| `safeRedirect(res, target, { allowOrigins?, allowUrls?, fallback?, logger?, status? })` | A01 | Not a middleware: call it in a route. Redirects to `fallback` (default `/`) instead of a target that isn't an internal path or allowed, and logs `security.redirect_blocked`. See [Redirecting users](#redirecting-users). |
 | `csrfProtection({ getExpectedToken?, cookieName?, headerName? })` | A08 | 403 `CSRF_INVALID` |
 | `issueCsrfToken(res, options?)` | A08 | n/a. Sets the `XSRF-TOKEN` cookie and returns the token. |
 | `validate(schema, { source?, allowUnknownFields?, validator? })` | A03 | 400 `INVALID_INPUT`, with an `errors` array (field, rule, message; never the submitted value) |
@@ -150,6 +151,45 @@ app.get("/csrf-token", (req, res) => res.json({ csrfToken: issueCsrfToken(res, {
 api.use(csrfProtection({ cookieName }));
 // Browser: CSRFTokenManager.fromCookie("__Host-XSRF-TOKEN"), or useSecureHttpClient({ csrfCookieName: "__Host-XSRF-TOKEN" })
 ```
+
+### Redirecting users
+
+A route that sends the user to a URL taken from the request (`/login?next=...`,
+`/redirect?to=...`) is an open redirect unless it checks the destination: a phishing link on
+your domain can forward the victim to a look-alike site. `safeRedirect()` only follows the
+target if it is
+
+- an internal path: exactly one `/` followed by something other than `/` or `\`,
+- on an origin listed in `allowOrigins` (scheme, host and port, compared exactly), or
+- equal to a URL listed in `allowUrls` (the whole URL, query and fragment included).
+
+Anything else, including `//evil.example`, `/\evil.example`, values with tabs or line breaks,
+`https://good.example@evil.example`, `javascript:` and other non-http(s) schemes, goes to
+`fallback`, and the attempt is logged through `logger` as `security.redirect_blocked`.
+
+```js
+app.get("/redirect", (req, res) => {
+  safeRedirect(res, req.query.to, {
+    allowOrigins: ["https://docs.example"],          // any page on this site
+    allowUrls: ["https://github.com/juice-shop"],    // only this exact page
+    fallback: "/",
+    logger
+  });
+});
+```
+
+Where you can, don't take a URL from the request at all: accept a short name and map it on
+the server, so there is nothing to validate.
+
+```js
+const destinations = new Map([["docs", "https://docs.example/"], ["status", "https://status.example/"]]);
+app.get("/redirect", (req, res) => res.redirect(destinations.get(req.query.to) ?? "/"));
+```
+
+Outside Express, `checkRedirect(target, { allowOrigins, allowUrls, fallback, logger, req })`
+from `@owasp-webshield/node` returns `{ url, allowed, reason }` without sending anything; send
+`url` as the `Location` header. Options that would allow an unsafe redirect (a fallback that
+isn't internal or allowed, an `allowOrigins` entry with a path) throw `MISCONFIGURATION`.
 
 ### Making the outbound request
 
@@ -211,7 +251,7 @@ SSRF-guarded webhook), see
 | Function | Category |
 |---|---|
 | `authenticate(req, { verifyToken, getToken? })`, `extractBearerToken(req)` | A07 |
-| `checkPermission(...)`, `assertPermission(...)`, `toPermissionChecker(source)` | A01 |
+| `checkPermission(...)`, `assertPermission(...)`, `toPermissionChecker(source)`, `checkRedirect(target, options)` | A01 |
 | `verifyCsrf(req, options)`, `issueCsrfToken(options)`, `generateCsrfToken()`, `isSafeMethod(req)` | A08 |
 | `assertValidInput(input, schema, options)`, `sanitizeFields(input, fields, options)` | A03 |
 | `securityHeaders(overrides)`, `DEFAULT_SECURITY_HEADERS`, `assertHardened(config, options)` | A05 |
@@ -231,3 +271,4 @@ SSRF-guarded webhook), see
   database call as a whole.
 - Sanitize user-generated rich text before it is stored or rendered.
 - Check user-supplied URLs with `guardOutboundUrl()`, then request them through `SafeFetcher`.
+- Redirect to user-supplied URLs only through `safeRedirect()`, or map short names to URLs on the server.

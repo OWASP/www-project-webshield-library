@@ -23,6 +23,21 @@ export function requireAuth(options: Parameters<typeof authenticate>[1]): (req: 
  */
 export function requirePermission(action: string, resource: string | ((req: any) => string), checkerSource: object): (req: any, res: any, next: any) => void;
 /**
+ * Redirects to `target` (e.g. `req.query.to`) only if it is an internal path,
+ * on an origin in `allowOrigins`, or equal to a URL in `allowUrls`; otherwise
+ * redirects to `fallback` (default `"/"`) and logs the attempt through `logger`
+ * as `security.redirect_blocked`. Returns the decision.
+ *
+ * @param {any} res Express response
+ * @param {unknown} target
+ * @param {Omit<NonNullable<Parameters<typeof checkRedirect>[1]>, "req"> & {status?: number}} [options]
+ *   `status` defaults to 302
+ * @returns {ReturnType<typeof checkRedirect>}
+ */
+export function safeRedirect(res: any, target: unknown, { status, ...options }?: Omit<NonNullable<Parameters<typeof checkRedirect>[1]>, "req"> & {
+    status?: number;
+}): ReturnType<typeof checkRedirect>;
+/**
  * Rejects POST/PUT/PATCH/DELETE requests without a valid `X-CSRF-Token`
  * header. By default the expected token is the double-submit `XSRF-TOKEN`
  * cookie set by `issueCsrfToken()`; pass `getExpectedToken` to check a token
@@ -78,6 +93,7 @@ export function errorHandler({ logger, exposeMessages }?: {
     exposeMessages?: boolean;
 }): (error: any, req: any, res: any, next: any) => void;
 import { authenticate } from "@owasp-webshield/node";
+import { checkRedirect } from "@owasp-webshield/node";
 import { verifyCsrf } from "@owasp-webshield/node";
 import { issueCsrfToken as issueCsrfCookie } from "@owasp-webshield/node";
 import { assertValidInput } from "@owasp-webshield/node";
