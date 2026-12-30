@@ -18,8 +18,8 @@ The setup script downloads both applications as source tarballs from GitHub at t
 
 Both applications run on loopback only, on fixed ports (`3100` Juice Shop, `5100` NodeGoat; override with `OWL_BENCH_JUICE_PORT` / `OWL_BENCH_NODE_PORT`), and every scenario is executed in two modes:
 
-- **baseline** — the application exactly as shipped: `node build/app` (Juice Shop) or `node server.js` (NodeGoat). Every baseline probe must succeed, i.e. the documented weakness is live before OWL is measured.
-- **owl** — the same entry point started through the OWL wiring preload: `node --import scripts/benchmark-apps/wiring/<app>.mjs <entry>`. The wiring intercepts the application's module loading to apply the documented OWL control to the existing route (for example `assertValidInput()`, `assertPermission()`, `assertSafeOutboundUrl()`, `CryptoManager`); everything else about the application is unchanged.
+- **baseline** — the application logic as shipped: `node build/app` (Juice Shop) or `node server.js` (NodeGoat), launched with `--import scripts/benchmark-apps/bind-loopback.mjs` so its listener is restricted to `127.0.0.1`. Every baseline probe must succeed, i.e. the documented weakness is live before OWL is measured.
+- **owl** — the same entry point started through the OWL wiring preload: `node --import scripts/benchmark-apps/bind-loopback.mjs --import scripts/benchmark-apps/wiring/<app>.mjs <entry>`. The wiring intercepts the application's module loading to apply the documented OWL control to the existing route (for example `assertValidInput()`, `assertPermission()`, `assertSafeOutboundUrl()`, `CryptoManager`); everything else about the application is unchanged.
 
 No scenario contacts anything outside this machine: SSRF probes target an internal metadata service the runner starts on loopback, coupons and passwords are minted by the probe itself, and the only network downloads happen once during setup.
 
@@ -160,6 +160,7 @@ rm -rf ~/.cache/owl-issue54-apps    # optional: remove the pinned applications
 |---|---|
 | [`scripts/benchmark-apps/setup.mjs`](../../scripts/benchmark-apps/setup.mjs) | One-time environment: pinned downloads, installs, builds, MongoDB container, OWL dist build |
 | [`scripts/benchmark-apps/run.mjs`](../../scripts/benchmark-apps/run.mjs) | Runner: spawns both modes, readiness checks, reseeding, internal metadata service, report, exit code |
+| [`scripts/benchmark-apps/bind-loopback.mjs`](../../scripts/benchmark-apps/bind-loopback.mjs) | Preload that forces the benchmark app listeners onto `127.0.0.1` |
 | [`scripts/benchmark-apps/probes.mjs`](../../scripts/benchmark-apps/probes.mjs) | The 16 scenarios: expected outcomes, probes, legitimate checks and skip reasons |
 | [`scripts/benchmark-apps/wiring/hook.mjs`](../../scripts/benchmark-apps/wiring/hook.mjs) | Module-load interception: `onModuleLoad`, the Express factory hook, route-guard preloading |
 | [`scripts/benchmark-apps/wiring/juice-shop.mjs`](../../scripts/benchmark-apps/wiring/juice-shop.mjs) | Juice Shop OWL wiring: input validation, secret policy, fetch guard, coupon encryption, error responses |

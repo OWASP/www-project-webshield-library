@@ -20,6 +20,8 @@ const APPS_DIR = process.env.OWL_BENCH_APPS_DIR || path.join(os.homedir(), ".cac
 const JUICE_PORT = Number(process.env.OWL_BENCH_JUICE_PORT || 3100);
 const NODE_PORT = Number(process.env.OWL_BENCH_NODE_PORT || 5100);
 const WIRING_DIR = path.join(REPO_ROOT, "scripts", "benchmark-apps", "wiring");
+const LOOPBACK_PRELOAD = path.join(REPO_ROOT, "scripts", "benchmark-apps", "bind-loopback.mjs");
+const NODE_MONGO_URL = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/nodegoat";
 
 const APPS = {
   juice: {
@@ -44,7 +46,11 @@ const APPS = {
     port: NODE_PORT,
     readyPath: "/",
     wiring: "nodegoat.mjs",
-    env: () => ({ PORT: String(NODE_PORT), OWL_BENCH_NODEGOAT_DIR: path.join(APPS_DIR, "nodegoat") })
+    env: () => ({
+      PORT: String(NODE_PORT),
+      MONGODB_URI: NODE_MONGO_URL,
+      OWL_BENCH_NODEGOAT_DIR: path.join(APPS_DIR, "nodegoat")
+    })
   }
 };
 
@@ -128,7 +134,7 @@ async function waitReady(app, logs, timeoutMs) {
 
 function spawnApp(app, mode) {
   const wiring = mode === "owl" ? path.join(WIRING_DIR, app.wiring) : null;
-  const nodeArgs = wiring ? ["--import", wiring, app.entry] : [app.entry];
+  const nodeArgs = ["--import", LOOPBACK_PRELOAD, ...(wiring ? ["--import", wiring] : []), app.entry];
   const child = spawn(process.execPath, nodeArgs, {
     cwd: app.dir,
     env: { ...process.env, ...app.env() },
@@ -266,7 +272,11 @@ async function seedNodeGoat() {
   if (!mongoContainerRunning()) fail("mongo container owl-bench-mongo is not running - run `npm run benchmark:apps:setup`");
   const app = APPS.node;
   await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["artifacts/db-reset.js"], { cwd: app.dir, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["artifacts/db-reset.js"], {
+      cwd: app.dir,
+      env: { ...process.env, MONGODB_URI: NODE_MONGO_URL },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
     let out = "";
     child.stdout.on("data", (chunk) => (out += chunk));
     child.stderr.on("data", (chunk) => (out += chunk));

@@ -68,7 +68,7 @@ rbac.defineRole("admin", ["*"]);
 
 const requireFromApp = createRequire(join(APP_DIR, "package.json"));
 const { MongoClient } = requireFromApp("mongodb");
-const MONGO_URL = process.env.MONGODB_URI || "mongodb://localhost:27017/nodegoat";
+const MONGO_URL = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/nodegoat";
 let databasePromise;
 const appDatabase = () => {
   if (!databasePromise) {
