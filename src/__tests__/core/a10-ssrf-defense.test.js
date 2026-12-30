@@ -222,6 +222,14 @@ describe("A10 ssrf defense", () => {
       expect(isAllowedUrl("https://api.example.com/", { allowHosts: ["api.example.com"] })).toBe(true);
     });
 
+    test("rejects a single host passed as a string", () => {
+      expect(() => isAllowedUrl("https://attacker.example/", "api.example.com")).toThrow(TypeError);
+      expect(() => isAllowedUrl("https://api.example.com/", "api.example.com")).toThrow(TypeError);
+      expect(() => isAllowedUrl("https://attacker.example/", { allowHosts: "api.example.com" })).toThrow(TypeError);
+      expect(() => new SSRFGuard({ allowHosts: "api.example.com" })).toThrow(TypeError);
+      expect(() => matchHostAllowlist("attacker.example", "api.example.com")).toThrow(TypeError);
+    });
+
     test("public helpers normalizeHostname and matchHostAllowlist work directly", () => {
       expect(normalizeHostname("  I.IMGUR.COM.  ")).toBe("i.imgur.com");
       expect(normalizeHostname("[::1]")).toBe("::1");

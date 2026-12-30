@@ -187,6 +187,9 @@ function matchesPattern(normalizedHost, normalizedPattern) {
  * @returns {boolean}
  */
 export function matchHostAllowlist(hostname, allowHosts) {
+  if (typeof allowHosts === "string") {
+    throw new TypeError("allowHosts must be an array or iterable of host patterns, not a single string");
+  }
   if (!allowHosts) return false;
   const list = Array.isArray(allowHosts) ? allowHosts : Array.from(allowHosts);
   if (list.length === 0) return false;
@@ -221,6 +224,9 @@ export class SSRFGuard {
    * @param {{allowHosts?: string[] | Iterable<string>, allowProtocols?: string[] | Iterable<string>, maxRedirectHops?: number, resolveHost?: (hostname: string) => Promise<string[]>}} [options]
    */
   constructor({ allowHosts, allowProtocols, maxRedirectHops = 3, resolveHost = null } = {}) {
+    if (typeof allowHosts === "string") {
+      throw new TypeError("allowHosts must be an array or iterable of host patterns, not a single string");
+    }
     this.allowHosts = allowHosts !== undefined ? Array.from(allowHosts) : null;
     const defaultProtocols = allowHosts !== undefined ? ["https:"] : ["https:", "http:"];
     const protocols = allowProtocols !== undefined ? allowProtocols : defaultProtocols;
@@ -408,21 +414,40 @@ export class SSRFGuard {
  * @returns {boolean} True if the URL is allowed, false otherwise.
  */
 export function isAllowedUrl(url, options = {}) {
+  if (typeof options === "string") {
+    throw new TypeError("isAllowedUrl: options must be an object, host array, iterable, or SSRFGuard, not a single host string");
+  }
+
+  let opts = options;
+  if (Array.isArray(options) || options instanceof Set) {
+    opts = { allowHosts: options };
+  } else if (
+    typeof options === "object" &&
+    options !== null &&
+    typeof options[Symbol.iterator] === "function" &&
+    !("allowHosts" in options)
+  ) {
+    opts = { allowHosts: options };
+  } else if (options instanceof SSRFGuard) {
+    opts = {
+      allowHosts: options.allowHosts,
+      allowProtocols: options.allowProtocols
+    };
+  }
+
+  let allowHostsList;
+  if (opts && typeof opts === "object" && opts.allowHosts !== undefined && opts.allowHosts !== null) {
+    if (typeof opts.allowHosts === "string") {
+      throw new TypeError("isAllowedUrl: allowHosts must be an array or iterable of host patterns, not a single string");
+    }
+    allowHostsList = Array.isArray(opts.allowHosts) ? opts.allowHosts : Array.from(opts.allowHosts);
+  }
+
   try {
     if (!url || (typeof url !== "string" && !(url instanceof URL))) {
       return false;
     }
     const parsed = url instanceof URL ? url : new URL(url);
-
-    let opts = options;
-    if (Array.isArray(options) || options instanceof Set) {
-      opts = { allowHosts: options };
-    } else if (options instanceof SSRFGuard) {
-      opts = {
-        allowHosts: options.allowHosts,
-        allowProtocols: options.allowProtocols
-      };
-    }
 
     const rawProtocols = opts.allowProtocols || opts.allowSchemes;
     const allowedProtocols = rawProtocols
@@ -438,8 +463,7 @@ export function isAllowedUrl(url, options = {}) {
       return false;
     }
 
-    if (opts.allowHosts !== undefined) {
-      const allowHostsList = Array.isArray(opts.allowHosts) ? opts.allowHosts : Array.from(opts.allowHosts);
+    if (allowHostsList !== undefined) {
       if (allowHostsList.length === 0) {
         return false;
       }

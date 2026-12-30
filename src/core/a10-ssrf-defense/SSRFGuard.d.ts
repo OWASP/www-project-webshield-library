@@ -56,6 +56,7 @@ export interface IsAllowedUrlOptions {
  * and IDN/IDNA representations, and performs safe exact hostname matching (e.g. `*.domain.com`).
  * Enforces HTTPS by default; permits other schemes only through explicit opt-in.
  * Blocks private, loopback, link-local, and reserved IP/host targets.
+ * Throws a `TypeError` if a single host is passed as a string instead of a host list.
  */
 export function isAllowedUrl(
     url: string | URL,
