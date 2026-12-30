@@ -42,7 +42,10 @@ function createAuthState(authManager) {
       sync();
       return;
     }
-    expiryTimer = setTimeout(sync, msUntilExpiry);
+    // Re-check when the timer fires rather than syncing straight away: setTimeout
+    // can fire a millisecond before Date.now() reaches expiresAt, when the token
+    // still counts as valid, and nothing would schedule another check.
+    expiryTimer = setTimeout(scheduleExpiry, msUntilExpiry);
   };
 
   const onTokenChange = () => {

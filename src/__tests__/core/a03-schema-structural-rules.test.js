@@ -8,8 +8,8 @@ describe("R10 validateSchema: unknown keys", () => {
   test("allow (default) keeps unknown fields, so existing schemas behave the same", () => {
     const input = { email: "a@b.co", role: "admin" };
     const result = new InputValidator().validateSchema(input, schema);
-    expect(result.valid).toBe(true);
-    expect(result.data).toBe(input);
+    expect(result).toEqual({ valid: true, errors: [] });
+    expect(input).toEqual({ email: "a@b.co", role: "admin" });
   });
 
   test("reject fails the Admin Registration payload", () => {

@@ -54,20 +54,18 @@ export class InputValidator {
    *   maxItems?: number,
    * }>} schema
    * @param {{unknownKeys?: "allow" | "reject" | "strip", maxDepth?: number, maxItems?: number}} [options]
-   * @returns {{valid: boolean, errors: {field: string, code: string, message: string}[], data: Record<string, any>}}
+   * @returns {{valid: boolean, errors: {field: string, code: string, message: string}[], data?: Record<string, any>}}
    */
   validateSchema(input, schema, options = {}) {
     const config = resolveOptions(options);
     const source = isPlainObject(input) ? input : {};
     const errors = [];
     const data = this.#validateObject(source, schema, config, "", 1, errors);
-    return {
-      valid: errors.length === 0,
-      errors,
-      // Callers using "strip" pass `data` straight to a model, so it must hold
-      // only the fields the schema listed. Every other mode returns the input.
-      data: config.unknownKeys === "strip" ? data : source,
-    };
+    const result = { valid: errors.length === 0, errors };
+    // Callers using "strip" pass `data` straight to a model, so it must hold
+    // only the fields the schema listed. Existing modes keep the old result shape.
+    if (config.unknownKeys === "strip") result.data = data;
+    return result;
   }
 
   #validateObject(input, schema, config, path, level, errors) {
@@ -147,6 +145,7 @@ export class InputValidator {
       }
     }
 
+    const errorCount = errors.length;
     if (typeof value === "number") {
       if (rule.min !== undefined && value < rule.min) {
         errors.push({ field, code: "min", message: `${field} must be at least ${rule.min}` });
@@ -168,11 +167,15 @@ export class InputValidator {
     if (rule.maxLength && String(value).length > rule.maxLength) {
       errors.push({ field, code: "maxLength", message: `${field} must be at most ${rule.maxLength}` });
     }
-    // A copy without the g/y flags: those make RegExp#test() stateful (lastIndex),
-    // so the same valid value would alternately pass and fail.
-    const pattern = rule.pattern && new RegExp(rule.pattern.source, rule.pattern.flags.replace(/[gy]/g, ""));
-    if (pattern && !pattern.test(String(value))) {
-      errors.push({ field, code: "pattern", message: `${field} format is invalid` });
+    // A pattern only runs after the scalar checks pass, so a long value is
+    // stopped by maxLength before it reaches a slow (backtracking) regex.
+    if (errors.length === errorCount) {
+      // A copy without the g/y flags: those make RegExp#test() stateful (lastIndex),
+      // so the same valid value would alternately pass and fail.
+      const pattern = rule.pattern && new RegExp(rule.pattern.source, rule.pattern.flags.replace(/[gy]/g, ""));
+      if (pattern && !pattern.test(String(value))) {
+        errors.push({ field, code: "pattern", message: `${field} format is invalid` });
+      }
     }
 
     if (rule.equals !== undefined && value !== siblings[rule.equals]) {
@@ -234,7 +237,7 @@ export class InputValidator {
   }
 
   validateLength(value, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
-    const len = String(value || "").length;
+    const len = String(value ?? "").length;
     return len >= min && len <= max;
   }
 }

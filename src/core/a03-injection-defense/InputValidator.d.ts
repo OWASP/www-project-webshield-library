@@ -33,7 +33,7 @@ export class InputValidator {
      *   maxItems?: number,
      * }>} schema
      * @param {{unknownKeys?: "allow" | "reject" | "strip", maxDepth?: number, maxItems?: number}} [options]
-     * @returns {{valid: boolean, errors: {field: string, code: string, message: string}[], data: Record<string, any>}}
+     * @returns {{valid: boolean, errors: {field: string, code: string, message: string}[], data?: Record<string, any>}}
      */
     validateSchema(input: unknown, schema: Record<string, {
         required?: boolean;
@@ -59,7 +59,7 @@ export class InputValidator {
             code: string;
             message: string;
         }[];
-        data: Record<string, any>;
+        data?: Record<string, any>;
     };
     validateEmail(value: any): boolean;
     validateUrl(value: any): boolean;
