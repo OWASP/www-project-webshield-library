@@ -17,16 +17,32 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A01: `resolveSafeRedirect(target, { allowOrigins, allowUrls, fallback })` in core, `checkRedirect()` in `@owasp-webshield/node` and `safeRedirect(res, target, options)` in `@owasp-webshield/express`, against open redirects. Only internal paths, origins in `allowOrigins` (compared exactly after URL parsing, so host case doesn't matter) and exact URLs in `allowUrls` are followed; protocol-relative and backslash paths, control characters, credentials in the URL, non-http(s) schemes and paths that turn protocol-relative after dot-segment resolution or one more percent-decode go to the fallback, and the server helpers log the attempt as `security.redirect_blocked`.
 - A10: `SSRFGuard` accepts an `allowHosts` option supporting exact and single-level wildcard host matching (`*.domain.com`), and enforces HTTPS by default.
 - A10: public `isAllowedUrl(url, options)` utility for synchronous SSRF policy checks with hostname normalization (case, trailing dots, IDN/IDNA).
 - A10: `SSRFGuard.createPinnedLookup()` and `createSafeLookup(pinned)` support pinning connections to validated IP addresses to prevent DNS rebinding while preserving TLS SNI and hostname verification.
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
+- `validateSchema` accepts `unknownKeys: "allow" | "reject" | "strip"` for
+  fields the schema does not list, `min` / `max` / `integer` on number rules,
+  `equals` for cross-field equality, and nested `type: "object"` / `type:
+  "array"` rules with `schema`, `items` and `maxItems`. Depth (`maxDepth`) and
+  item (`maxItems`) caps bound the work a payload can cause, and errors carry
+  dotted paths (`items[1].sku`). The Node adapter's `allowUnknownFields: false`
+  now maps to `unknownKeys: "reject"`, and the Express `validate()` middleware
+  writes a stripped body back to `req.body`.
+
+`type: "object"` without a nested `schema` still accepts arrays, as it did
+before; only the new nested form is strict.
 
 - **Runtime security benchmark (issue #54):** 16 attack scenarios reproducing weaknesses documented in the Juice Shop and NodeGoat traceability matrices run against isolated local targets in two modes — upstream wiring (baseline) and the same route with OWL wired in — covering every OWASP A01–A10 category, with a legitimate-traffic check per scenario. Run by `npm test`; results, gaps (SQL injection, IDOR, brute force) and reproduction steps are documented in `docs/benchmarks/runtime-verification.md`. 13 of the 16 attacks are blocked under OWL, 3 are recorded as coverage gaps.
 - **Actual-application benchmark (issue #54):** the same 16 scenarios additionally run against the real pinned applications — OWASP Juice Shop v20.2.0 (`1618a61`) and OWASP NodeGoat (`c5cb68a`) — each started twice: as shipped (baseline) and through `scripts/benchmark-apps/wiring` preloads that apply the documented OWL control to the upstream routes. `npm run benchmark:apps:setup` prepares the environment (pinned source downloads, builds, a `mongo:4.4` container); `npm run benchmark:apps` runs 32 checks (16 probes × 2 modes) with per-probe evidence and exits non-zero on any mismatch or failed legitimate-flow check. Results: 13 blocked, 3 documented gaps, 0 mismatches, all 22 runnable legitimate checks passing — see `docs/benchmarks/upstream-verification.md`.
 
+### Security
+
+- A03: `InputValidator.validateSchema` no longer tests a field's `pattern` once the value has failed its `type`, `minLength` or `maxLength` check. Before, a `maxLength` rule reported the oversized value and then still ran the regex on all of it, so a backtracking pattern such as `/^([0-9]+)+#$/` could block the event loop for seconds even with a length limit in place (roadmap R2). Behavior change: a value that fails its type or length check no longer also gets a `pattern` error. The check order is documented in the API reference.
 ### Fixed
 
+- A08/A10: `HTTPClient` and `SafeFetcher` follow only Fetch redirect statuses, leaving other 3xx responses unchanged even when they have a `Location` header.
 - A03: `InputValidator.validateLength()` measures `0` and `false` as their string values instead of treating them as empty input.
 ### Security
 
