@@ -43,7 +43,7 @@ The core `AuthManager`/`TokenManager`/`CSRFTokenManager` each hold a single sess
 
 | Category | Exports |
 |---|---|
-| A01 Access Control | `checkPermission`, `assertPermission`, `toPermissionChecker` |
+| A01 Access Control | `checkPermission`, `assertPermission`, `toPermissionChecker`, `checkRedirect` |
 | A03 Injection Defense | `assertValidInput`, `sanitizeFields` |
 | A05 Security Misconfiguration | `securityHeaders`, `DEFAULT_SECURITY_HEADERS`, `assertHardened` |
 | A07 Auth Session | `authenticate`, `extractBearerToken` |

@@ -119,6 +119,35 @@ console.log(ACCESS_CONTROL_TYPES);
 - `PermissionChecker` combines RBAC and ACL and returns `{ allowed, reason, metadata }`.
 - `ACCESS_CONTROL_TYPES` is a reserved runtime placeholder for category-local type exports.
 
+#### Safe redirects
+
+```js
+import { resolveSafeRedirect } from "@owasp-webshield/core";
+
+const options = {
+  allowOrigins: ["https://docs.example"],
+  allowUrls: ["https://github.com/juice-shop/juice-shop"],
+  fallback: "/"
+};
+
+resolveSafeRedirect("/account", options);
+// { url: "/account", allowed: true, reason: "internal_path" }
+resolveSafeRedirect("HTTPS://Docs.Example/guide", options);
+// { url: "https://docs.example/guide", allowed: true, reason: "allowed_origin" }
+resolveSafeRedirect("https://evil.example?x=https://github.com/juice-shop/juice-shop", options);
+// { url: "/", allowed: false, reason: "not_allowed" }
+resolveSafeRedirect("//evil.example", options);
+// { url: "/", allowed: false, reason: "protocol_relative" }
+```
+
+- `resolveSafeRedirect(target, { allowOrigins?, allowUrls?, fallback? })` returns the URL to put in the `Location` header: the normalized target if it is allowed, otherwise `fallback` (default `"/"`). It never throws for a bad target, including non-strings such as a repeated query parameter.
+- Internal paths start with exactly one `/` that is not followed by `/` or `\`. A path that becomes `//host` or `/\host` after resolving dot segments, or after one more round of percent-decoding (`/%2F%2Fevil.example`), is rejected, since a proxy or framework that decodes it again would send the user off-site.
+- `allowOrigins` entries are origins only (`https://docs.example`); an entry with a path throws, so it can't be mistaken for a page allowlist. Targets are parsed with the WHATWG URL parser and their origin compared exactly, so host case and default ports don't matter.
+- `allowUrls` entries match the whole normalized URL, including query and fragment; `https://a.example/x` and `https://a.example/x/` differ.
+- Blocked regardless of the allowlists: control characters (tab, CR, LF and others) and leading or trailing spaces, credentials in the URL (`https://good.example@evil.example`), and every scheme other than `http:` and `https:`.
+- Invalid options, including a `fallback` that is neither internal nor allowed, throw `SecurityError` with code `MISCONFIGURATION` and `details.option`.
+- On the server, use `safeRedirect()` from `@owasp-webshield/express` or `checkRedirect()` from `@owasp-webshield/node`, which also log blocked attempts. Prefer short names mapped on the server (`/redirect?to=docs`) to URLs taken from the request.
+
 ### A02 Crypto Integrity
 
 ```js
