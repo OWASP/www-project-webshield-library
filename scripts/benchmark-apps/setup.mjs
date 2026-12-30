@@ -131,7 +131,7 @@ function ensureMongo() {
     return;
   }
   // mongo:4.4 - the NodeGoat driver (mongodb ^2.1.18) cannot talk to mongo:8+.
-  run("docker", ["run", "-d", "--name", MONGO_CONTAINER, "-p", "27017:27017", "mongo:4.4"]);
+  run("docker", ["run", "-d", "--name", MONGO_CONTAINER, "-p", "127.0.0.1:27017:27017", "mongo:4.4"]);
 }
 
 // --- Main ----------------------------------------------------------------------- //
