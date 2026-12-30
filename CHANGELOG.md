@@ -24,6 +24,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A08/A10: `HTTPClient` and `SafeFetcher` follow only Fetch redirect statuses, leaving other 3xx responses unchanged even when they have a `Location` header.
 - A03: `InputValidator.validateLength()` measures `0` and `false` as their string values instead of treating them as empty input.
 ### Security
 
