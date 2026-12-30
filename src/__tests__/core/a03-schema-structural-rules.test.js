@@ -208,28 +208,24 @@ describe("R10 adapter: assertValidInput", () => {
     expect(assertValidInput({ title: "ok", role: "admin" }, schema, { unknownKeys: "strip" })).not.toHaveProperty("role");
   });
 
-  test("a validator written against the old two-argument contract cannot disable reject or strip", () => {
-    // The `validator` option is public, so a subclass may predate the options
-    // object and ignore it. The adapter keeps its own backstop for both modes.
-    class LegacyValidator {
-      validateSchema(input, ruleSchema) {
-        return new InputValidator().validateSchema(input, ruleSchema);
+  test("passes unknownKeys to a caller-supplied validator", () => {
+    class CustomValidator {
+      constructor() {
+        this.seen = null;
+      }
+      validateSchema(input, ruleSchema, options) {
+        this.seen = options;
+        return new InputValidator().validateSchema(input, ruleSchema, options);
       }
     }
-    const legacy = new LegacyValidator();
-    expect(() => assertValidInput({ title: "ok", role: "admin" }, schema, { allowUnknownFields: false, validator: legacy })).toThrow();
-    expect(assertValidInput({ title: "ok", role: "admin" }, schema, { unknownKeys: "strip", validator: legacy })).toEqual({
+    const custom = new CustomValidator();
+    expect(assertValidInput({ title: "ok", role: "admin" }, schema, { unknownKeys: "strip", validator: custom })).toEqual({
       title: "ok",
     });
+    expect(custom.seen).toEqual({ unknownKeys: "strip" });
   });
 
-  test("the backstops reach nested unknown keys with a legacy validator", () => {
-    class LegacyValidator {
-      validateSchema(input, ruleSchema) {
-        return new InputValidator().validateSchema(input, ruleSchema);
-      }
-    }
-    const legacy = new LegacyValidator();
+  test("the adapter strips and rejects nested unknown keys through the core validator", () => {
     const nested = {
       order: { type: "object", schema: { total: { type: "number" } } },
       lines: { type: "array", items: { type: "object", schema: { sku: { type: "string" } } } },
@@ -243,14 +239,13 @@ describe("R10 adapter: assertValidInput", () => {
       lines: [{ sku: "a", cost: 1 }],
       matrix: [[{ sku: "a", cost: 7 }]],
     };
-    expect(assertValidInput(payload, nested, { unknownKeys: "strip", validator: legacy })).toEqual({
+    expect(assertValidInput(payload, nested, { unknownKeys: "strip" })).toEqual({
       order: { total: 5 },
       lines: [{ sku: "a" }],
       matrix: [[{ sku: "a" }]],
     });
-    // The rejection must name the whole path, including both array indices.
     try {
-      assertValidInput(payload, nested, { allowUnknownFields: false, validator: legacy });
+      assertValidInput(payload, nested, { allowUnknownFields: false });
       throw new Error("expected the nested payload to be rejected");
     } catch (error) {
       expect(error.details.errors).toEqual(
@@ -281,113 +276,6 @@ describe("R10 adapter: assertValidInput", () => {
       // A SecurityError reaches errorHandler as a 400; a RangeError is a 500.
       expect(error.name).toBe("SecurityError");
       expect(error.details.errors.some((entry) => entry.code === "maxDepth")).toBe(true);
-    }
-  });
-
-  test("a validator that ignores maxDepth cannot push the backstops past their bound", () => {
-    class StubValidator {
-      validateSchema() {
-        return { valid: true, errors: [] };
-      }
-    }
-    const stub = new StubValidator();
-    const rule = { type: "array" };
-    rule.items = rule;
-    let deep = [];
-    for (let i = 0; i < 3000; i += 1) deep = [deep];
-    for (const options of [{ unknownKeys: "reject" }, { unknownKeys: "strip" }]) {
-      try {
-        assertValidInput({ items: deep }, { items: rule }, { ...options, validator: stub });
-        throw new Error(`expected ${options.unknownKeys} to reject the deep payload`);
-      } catch (error) {
-        expect(error.name).toBe("SecurityError");
-        expect(error.details.errors[0].code).toBe("maxDepth");
-      }
-    }
-  });
-
-  test("reject and strip agree exactly at the 32-level boundary", () => {
-    class StubValidator {
-      validateSchema() {
-        return { valid: true, errors: [] };
-      }
-    }
-    const stub = new StubValidator();
-    const build = (containers) => {
-      let rule = { type: "string" };
-      let payload = "leaf";
-      for (let i = 0; i < containers; i += 1) {
-        rule = { type: "object", schema: { v: rule } };
-        payload = { v: payload };
-      }
-      return { schema: { root: rule }, payload: { root: payload } };
-    };
-    const outcome = (containers, mode) => {
-      const { schema, payload } = build(containers);
-      try {
-        assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
-        return "pass";
-      } catch (error) {
-        expect(error.name).toBe("SecurityError");
-        return "throw";
-      }
-    };
-    // 32 containers plus the scalar leaf: both modes must accept. The scalar
-    // leaf must not be charged, or strip throws while reject does not.
-    for (const mode of ["reject", "strip"]) {
-      expect(`${mode}:32:${outcome(32, mode)}`).toBe(`${mode}:32:pass`);
-      expect(`${mode}:33:${outcome(33, mode)}`).toBe(`${mode}:33:throw`);
-    }
-
-    // Same bound with array shapes, including the type-mismatched leaf: the
-    // innermost rule is one array deeper than the payload, and reject walks
-    // only the arrays that exist. Strip must not charge on the rule alone.
-    const buildArrays = (arrays) => {
-      let rule = { type: "string" };
-      let payload = "leaf";
-      for (let i = 0; i <= arrays; i += 1) rule = { type: "array", items: rule };
-      for (let i = 0; i < arrays; i += 1) payload = [payload];
-      return { schema: { root: rule }, payload: { root: payload } };
-    };
-    const arrayOutcome = (arrays, mode) => {
-      const { schema, payload } = buildArrays(arrays);
-      try {
-        assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
-        return "pass";
-      } catch (error) {
-        expect(error.name).toBe("SecurityError");
-        return "throw";
-      }
-    };
-    for (const mode of ["reject", "strip"]) {
-      expect(`${mode}:array32:${arrayOutcome(32, mode)}`).toBe(`${mode}:array32:pass`);
-      expect(`${mode}:array33:${arrayOutcome(33, mode)}`).toBe(`${mode}:array33:throw`);
-    }
-
-    // An object item shares the array's level. If either walk charged it, this
-    // shape would throw one level early and contradict the documented unit.
-    const buildArrayOfObjects = (chain) => {
-      let item = { type: "string" };
-      let payload = "leaf";
-      for (let i = 0; i < chain; i += 1) {
-        item = { type: "object", schema: { v: item } };
-        payload = { v: payload };
-      }
-      return { schema: { root: { type: "array", items: item } }, payload: { root: [payload] } };
-    };
-    const arrayOfObjectsOutcome = (chain, mode) => {
-      const { schema, payload } = buildArrayOfObjects(chain);
-      try {
-        assertValidInput(payload, schema, { unknownKeys: mode, validator: stub });
-        return "pass";
-      } catch (error) {
-        expect(error.name).toBe("SecurityError");
-        return "throw";
-      }
-    };
-    for (const mode of ["reject", "strip"]) {
-      expect(`${mode}:obj32:${arrayOfObjectsOutcome(32, mode)}`).toBe(`${mode}:obj32:pass`);
-      expect(`${mode}:obj33:${arrayOfObjectsOutcome(33, mode)}`).toBe(`${mode}:obj33:throw`);
     }
   });
 

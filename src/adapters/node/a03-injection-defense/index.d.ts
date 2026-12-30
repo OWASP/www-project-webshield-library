@@ -14,12 +14,9 @@
  *   only when each object rule carries a nested schema. Top-level stripping is
  *   what stops mass assignment (`{"role": "admin"}`) from being persisted.
  *
- *   When a caller supplies its own `validator`, the adapter applies the mode
- *   itself. That scan is bounded at 32 container levels — an object or array
- *   actually present in the payload counts one, and an object item is the
- *   array's own level rather than another one — and reports a `maxDepth` error
- *   beyond it, so a deeply nested body cannot exhaust the stack. The bound is
- *   fixed rather than configurable.
+ *   A caller-supplied `validator` receives `{ unknownKeys: mode }` and must
+ *   implement the same option. The adapter forwards the mode and relies on the
+ *   validator, so the checks live in one place.
  */
 export function assertValidInput(input: unknown, schema: Record<string, {
     required?: boolean;
