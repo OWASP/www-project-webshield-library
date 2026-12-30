@@ -124,7 +124,7 @@ app.listen(3000);
 | `safeRedirect(res, target, { allowOrigins?, allowUrls?, fallback?, logger?, status? })` | A01 | Not a middleware: call it in a route. Redirects to `fallback` (default `/`) instead of a target that isn't an internal path or allowed, and logs `security.redirect_blocked`. See [Redirecting users](#redirecting-users). |
 | `csrfProtection({ getExpectedToken?, cookieName?, headerName? })` | A08 | 403 `CSRF_INVALID` |
 | `issueCsrfToken(res, options?)` | A08 | n/a. Sets the `XSRF-TOKEN` cookie and returns the token. |
-| `validate(schema, { source?, allowUnknownFields?, validator? })` | A03 | 400 `INVALID_INPUT`, with an `errors` array (field, rule, message; never the submitted value) |
+| `validate(schema, { source?, allowUnknownFields?, unknownKeys?, validator? })` | A03 | 400 `INVALID_INPUT`, with an `errors` array (field, rule, message; never the submitted value). `unknownKeys: "strip"` returns only schema-listed fields and is body-only, because Express 5 query and params objects are read-only. |
 | `sanitizeBody(fields, { sanitizer? })` | A03 | n/a |
 | `guardOutboundUrl(getUrl, { guard? })` | A10 | 403 `SSRF_BLOCKED`, or 400 for a value that isn't a URL |
 | `errorHandler({ logger?, exposeMessages? })` | A09 | Sends JSON error responses. 5xx responses never include the error message. |
