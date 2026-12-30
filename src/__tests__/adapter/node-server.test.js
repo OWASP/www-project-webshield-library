@@ -10,6 +10,7 @@ import {
   assertValidInput,
   authenticate,
   checkPermission,
+  checkRedirect,
   extractBearerToken,
   getCookieValues,
   getHeader,
@@ -128,6 +129,44 @@ describe("A01 access control", () => {
   test("toPermissionChecker rejects an unusable source", async () => {
     expect(await codeOf(() => toPermissionChecker({}))).toBe(SecurityErrorCode.MISCONFIGURATION);
     expect(toPermissionChecker({ rbacManager: owl.rbacManager }).check({ role: "viewer", action: "read", resource: "reports" }).allowed).toBe(true);
+  });
+});
+
+describe("A01 checkRedirect", () => {
+  const options = { allowOrigins: ["https://docs.example"], fallback: "/home" };
+
+  test("keeps an allowed target and logs nothing", () => {
+    const logger = { warn: jest.fn() };
+    expect(checkRedirect("/account", { ...options, logger })).toEqual({ url: "/account", allowed: true, reason: "internal_path" });
+    expect(checkRedirect("HTTPS://Docs.Example/guide", { ...options, logger }).url).toBe("https://docs.example/guide");
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  test("logs a blocked target with the request context, without the query string", () => {
+    const logger = { warn: jest.fn() };
+    const req = request({ url: "/learn?url=https://evil.example&token=1", headers: { "x-request-id": "r1" } });
+    expect(checkRedirect("https://evil.example", { ...options, logger, req })).toEqual({ url: "/home", allowed: false, reason: "not_allowed" });
+    expect(logger.warn).toHaveBeenCalledWith("security.redirect_blocked", {
+      method: "GET",
+      path: "/learn",
+      requestId: "r1",
+      reason: "not_allowed",
+      target: "https://evil.example",
+      fallback: "/home"
+    });
+  });
+
+  test("truncates the logged target and logs the type of a non-string target", () => {
+    const logger = { warn: jest.fn() };
+    checkRedirect(`https://evil.example/${"a".repeat(500)}`, { ...options, logger });
+    checkRedirect(["/a", "/b"], { ...options, logger });
+    expect(logger.warn.mock.calls[0][1].target).toHaveLength(256);
+    expect(logger.warn.mock.calls[1][1]).toMatchObject({ reason: "not_a_string", target: "object" });
+  });
+
+  test("works without a logger and throws MISCONFIGURATION for an unsafe fallback", async () => {
+    expect(checkRedirect("//evil.example", options).url).toBe("/home");
+    expect(await codeOf(() => checkRedirect("/account", { fallback: "https://evil.example" }))).toBe(SecurityErrorCode.MISCONFIGURATION);
   });
 });
 

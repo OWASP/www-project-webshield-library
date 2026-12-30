@@ -1,5 +1,5 @@
 export { assertSafeOutboundUrl } from "./a10-ssrf-defense/index.js";
-export { assertPermission, checkPermission, toPermissionChecker } from "./a01-access-control/index.js";
+export { assertPermission, checkPermission, checkRedirect, toPermissionChecker } from "./a01-access-control/index.js";
 export { assertValidInput, sanitizeFields } from "./a03-injection-defense/index.js";
 export { assertHardened, DEFAULT_SECURITY_HEADERS, securityHeaders } from "./a05-security-misconfiguration/index.js";
 export { authenticate, extractBearerToken } from "./a07-auth-session/index.js";

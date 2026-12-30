@@ -1,4 +1,4 @@
-export { assertPermission, checkPermission, toPermissionChecker } from "./a01-access-control/index.js";
+export { assertPermission, checkPermission, checkRedirect, toPermissionChecker } from "./a01-access-control/index.js";
 
 export { assertValidInput, sanitizeFields } from "./a03-injection-defense/index.js";
 

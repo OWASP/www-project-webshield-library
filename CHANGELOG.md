@@ -18,7 +18,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - A03: `sql` tagged template for parameterized queries (R11). Interpolated values become placeholders and travel separately as `values`; `toPostgres` gives node-postgres `$n` arguments and `toSequelize` gives Sequelize bound parameters (`bind`). Helpers: `sql.identifier` (allowlisted table/column names), `sql.in` (non-empty, capped `IN` lists) and `sql.like` (`%`/`_` matched literally). Only queries built by `sql` are spliced as SQL.
+- A01: `resolveSafeRedirect(target, { allowOrigins, allowUrls, fallback })` in core, `checkRedirect()` in `@owasp-webshield/node` and `safeRedirect(res, target, options)` in `@owasp-webshield/express`, against open redirects. Only internal paths, origins in `allowOrigins` (compared exactly after URL parsing, so host case doesn't matter) and exact URLs in `allowUrls` are followed; protocol-relative and backslash paths, control characters, credentials in the URL, non-http(s) schemes and paths that turn protocol-relative after dot-segment resolution or one more percent-decode go to the fallback, and the server helpers log the attempt as `security.redirect_blocked`.
+- A10: `SSRFGuard` accepts an `allowHosts` option supporting exact and single-level wildcard host matching (`*.domain.com`), and enforces HTTPS by default.
+- A10: public `isAllowedUrl(url, options)` utility for synchronous SSRF policy checks with hostname normalization (case, trailing dots, IDN/IDNA).
+- A10: `SSRFGuard.createPinnedLookup()` and `createSafeLookup(pinned)` support pinning connections to validated IP addresses to prevent DNS rebinding while preserving TLS SNI and hostname verification.
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
+
+### Security
+
+- A03: `InputValidator.validateSchema` no longer tests a field's `pattern` once the value has failed its `type`, `minLength` or `maxLength` check. Before, a `maxLength` rule reported the oversized value and then still ran the regex on all of it, so a backtracking pattern such as `/^([0-9]+)+#$/` could block the event loop for seconds even with a length limit in place (roadmap R2). Behavior change: a value that fails its type or length check no longer also gets a `pattern` error. The check order is documented in the API reference.
+### Fixed
+
+- A08/A10: `HTTPClient` and `SafeFetcher` follow only Fetch redirect statuses, leaving other 3xx responses unchanged even when they have a `Location` header.
+- A03: `InputValidator.validateLength()` measures `0` and `false` as their string values instead of treating them as empty input.
+### Security
+
+- A07: the React adapter's `AuthProvider` and the Vue adapter's `createOwl()` no longer miss a token's expiry. Their expiry timer could fire a millisecond before `Date.now()` reached `expiresAt`, when the token still counted as valid, and no further check was scheduled, so `isAuthenticated` stayed `true` and `installOwlRouterGuard()` left the user on a protected page with an expired token. The timer now checks again and waits out the remainder.
 
 ## [2.0.0] — 2026-10-04
 
