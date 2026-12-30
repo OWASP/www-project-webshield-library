@@ -17,11 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A10: `SSRFGuard` accepts an `allowHosts` option supporting exact and single-level wildcard host matching (`*.domain.com`), and enforces HTTPS by default.
+- A10: public `isAllowedUrl(url, options)` utility for synchronous SSRF policy checks with hostname normalization (case, trailing dots, IDN/IDNA).
+- A10: `SSRFGuard.createPinnedLookup()` and `createSafeLookup(pinned)` support pinning connections to validated IP addresses to prevent DNS rebinding while preserving TLS SNI and hostname verification.
 - A06: `NpmAuditProvider`, a `DependencyRiskScanner` provider backed by `npm audit --json` that normalizes audit reports into `{ name, severity, currentVersion, range, fixedVersion }` findings and fails closed on malformed output or subprocess failures.
 
 ### Fixed
 
 - A08/A10: `HTTPClient` and `SafeFetcher` follow only Fetch redirect statuses, leaving other 3xx responses unchanged even when they have a `Location` header.
+- A03: `InputValidator.validateLength()` measures `0` and `false` as their string values instead of treating them as empty input.
+### Security
+
+- A07: the React adapter's `AuthProvider` and the Vue adapter's `createOwl()` no longer miss a token's expiry. Their expiry timer could fire a millisecond before `Date.now()` reached `expiresAt`, when the token still counted as valid, and no further check was scheduled, so `isAuthenticated` stayed `true` and `installOwlRouterGuard()` left the user on a protected page with an expired token. The timer now checks again and waits out the remainder.
 
 ## [2.0.0] — 2026-10-04
 
