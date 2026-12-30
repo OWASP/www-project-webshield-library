@@ -108,6 +108,27 @@ describe("plugin", () => {
     expect(result.isAuthenticated.value).toBe(false);
   });
 
+  test("isAuthenticated still flips when the expiry timer fires a millisecond early", () => {
+    // setTimeout can fire just before Date.now() reaches expiresAt; the token
+    // still counts as valid then, so the adapter has to check again.
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    let clock = 1_000_000;
+    const now = jest.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const client = createClient();
+      signIn(client, ["viewer"], 50);
+      const { result } = withSetup(() => useAuth(), { client });
+      clock += 49;
+      jest.advanceTimersByTime(50);
+      expect(result.isAuthenticated.value).toBe(true);
+      clock += 1;
+      jest.advanceTimersByTime(1);
+      expect(result.isAuthenticated.value).toBe(false);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   test("session state is read-only", () => {
     const { result } = withSetup(() => useAuth());
     jest.spyOn(console, "warn").mockImplementation(() => {});

@@ -147,6 +147,39 @@ describe("React adapter hooks", () => {
     }
   });
 
+  test("useAuth still expires the session when the expiry timer fires a millisecond early", () => {
+    // setTimeout can fire just before Date.now() reaches expiresAt; the token
+    // still counts as valid then, so the provider has to check again.
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    let clock = 1_000_000;
+    const now = jest.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const tokenManager = new TokenManager();
+      tokenManager.setTokens({ accessToken: "token", expiresAt: clock + 50 });
+      const authManager = new AuthManager({ tokenManager });
+      authManager.setSession({ userId: "1", roles: ["admin"] });
+      const wrapper = wrapperFactory({ authManager, aclManager: new ACLManager(), rbacManager: new RBACManager() });
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      expect(result.current.isAuthenticated).toBe(true);
+
+      clock += 49;
+      act(() => {
+        jest.advanceTimersByTime(50);
+      });
+      expect(result.current.isAuthenticated).toBe(true);
+
+      clock += 1;
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(result.current.isAuthenticated).toBe(false);
+    } finally {
+      now.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   test("usePermission allows when any of the session's roles grants it", () => {
     const tokenManager = new TokenManager({ now: () => 0 });
     tokenManager.setTokens({ accessToken: "token", expiresAt: 999999 });
