@@ -1,0 +1,6 @@
+# The runtime benchmark test fixtures intentionally reproduce vulnerable
+# Juice Shop and NodeGoat handlers (code injection, stack trace disclosure)
+# so the tests can verify that OWL blocks them. Exclude those fixtures from
+# code scanning while keeping the library and other tests covered.
+paths-ignore:
+  - "src/__tests__/benchmark/**"
