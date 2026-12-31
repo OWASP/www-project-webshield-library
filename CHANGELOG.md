@@ -48,6 +48,10 @@ before; only the new nested form is strict.
 
 - A07: the React adapter's `AuthProvider` and the Vue adapter's `createOwl()` no longer miss a token's expiry. Their expiry timer could fire a millisecond before `Date.now()` reached `expiresAt`, when the token still counted as valid, and no further check was scheduled, so `isAuthenticated` stayed `true` and `installOwlRouterGuard()` left the user on a protected page with an expired token. The timer now checks again and waits out the remainder.
 
+### Fixed
+
+- A01: `RBACManager.can()` now checks every assigned role when given an array, so server-side checks agree with the React and Vue permission hooks for multi-role sessions.
+
 ## [2.0.0] — 2026-10-04
 
 ### Added
