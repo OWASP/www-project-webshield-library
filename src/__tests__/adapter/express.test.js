@@ -2,7 +2,8 @@
  * @jest-environment node
  */
 import { describe, expect, test } from "@jest/globals";
-import { createOwlClient, SecurityLogger, SSRFGuard } from "@owasp-webshield/core";
+import path from "node:path";
+import { createOwlClient, SecurityErrorCode, SecurityLogger, SSRFGuard } from "@owasp-webshield/core";
 import {
   csrfProtection,
   errorHandler,
@@ -13,6 +14,7 @@ import {
   safeRedirect,
   sanitizeBody,
   securityHeaders,
+  serveWithin,
   validate
 } from "@owasp-webshield/express";
 
@@ -301,6 +303,115 @@ describe("safeRedirect", () => {
     const res = redirectRes({ method: "GET", url: "/", headers: {} });
     safeRedirect(res, "/account", { status: 303 });
     expect(res.statusCode).toBe(303);
+  });
+});
+
+describe("serveWithin", () => {
+  const ftpDir = path.resolve("ftp");
+  const allowExtensions = [".md", ".pdf"];
+
+  // Stands in for Express's res.sendFile(file, { root }, callback): records
+  // what would be sent, or reports the given error (send's 404, EISDIR, ...).
+  function withSendFile(error) {
+    const sent = [];
+    const attach = (_req, res, next) => {
+      res.sendFile = (file, options, callback) => {
+        if (error) {
+          callback(error);
+          return;
+        }
+        sent.push({ file, root: options.root });
+        res.end(JSON.stringify({ sent: file }));
+        callback();
+      };
+      next();
+    };
+    return { attach, sent };
+  }
+
+  const serve = (url, { method = "GET", error, options = { allowExtensions } } = {}) => {
+    const { attach, sent } = withSendFile(error);
+    const notFound = (_req, res) => {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: "not_found" }));
+    };
+    return run([attach, serveWithin(ftpDir, options), notFound, errorHandler()], { method, url }).then((result) => ({ ...result, sent }));
+  };
+
+  test.each([
+    ["/legal.md", "legal.md"],
+    ["/LEGAL.MD", "LEGAL.MD"],
+    ["/docs/report.pdf", path.join("docs", "report.pdf")],
+    ["/docs%2Freport.pdf", path.join("docs", "report.pdf")],
+    ["/legal.md?download=1", "legal.md"]
+  ])("GET %s sends %s from the folder", async (url, file) => {
+    const { res, sent } = await serve(url);
+    expect(res.statusCode).toBe(200);
+    expect(sent).toEqual([{ file, root: ftpDir }]);
+  });
+
+  test("HEAD is served too", async () => {
+    const { sent } = await serve("/legal.md", { method: "HEAD" });
+    expect(sent).toHaveLength(1);
+  });
+
+  // The URLs Juice Shop's J09 file-read challenges use, as Express passes them
+  // to a middleware mounted on /ftp (still percent-encoded).
+  test.each([
+    ["/package.json.bak%2500.md", "double_encoding"],
+    ["/coupons_2013.md.bak%2500.md", "double_encoding"],
+    ["/eastere.gg%2500.md", "double_encoding"],
+    ["/suspicious_errors.yml%2500.md", "double_encoding"],
+    ["/package.json.bak", "extension_not_allowed"],
+    ["/%2e%2e/%2e%2e/etc/passwd", "dot_dot"],
+    ["/..%2F..%2Fpackage.json", "dot_dot"],
+    ["/../legal.md", "dot_dot"],
+    ["//etc/passwd", "absolute_path"],
+    ["/..%5C..%5Cpackage.json", "backslash"],
+    ["/C:%2FWindows%2Fwin.ini", "colon"],
+    ["/legal.md%00.pdf", "null_byte"]
+  ])("GET %s responds 403 (%s) and sends nothing", async (url) => {
+    const { res, sent } = await serve(url);
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error).toBe(SecurityErrorCode.ACCESS_DENIED);
+    expect(sent).toEqual([]);
+  });
+
+  test("only the first slash is dropped, so //etc/passwd stays absolute even without allowExtensions", async () => {
+    const { res, sent } = await serve("//etc/passwd", { options: {} });
+    expect(res.statusCode).toBe(403);
+    expect(sent).toEqual([]);
+  });
+
+  test("without allowExtensions any type inside the folder is served", async () => {
+    const { sent } = await serve("/package.json.bak", { options: {} });
+    expect(sent).toEqual([{ file: "package.json.bak", root: ftpDir }]);
+  });
+
+  test("other methods and the folder root go to the next handler", async () => {
+    expect((await serve("/legal.md", { method: "POST" })).res.statusCode).toBe(404);
+    expect((await serve("/")).res.statusCode).toBe(404);
+  });
+
+  test("a missing file, a dotfile or a subfolder goes to the next handler", async () => {
+    const missing = Object.assign(new Error("ENOENT"), { status: 404, code: "ENOENT" });
+    expect((await serve("/missing.md", { error: missing })).res.statusCode).toBe(404);
+    const folder = Object.assign(new Error("EISDIR, read"), { code: "EISDIR" });
+    expect((await serve("/docs", { error: folder, options: {} })).res.statusCode).toBe(404);
+  });
+
+  test("any other send error reaches the error handler", async () => {
+    const { res } = await serve("/legal.md", { error: Object.assign(new Error("EACCES"), { code: "EACCES" }) });
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toEqual({ error: "internal_error" });
+  });
+
+  test("an invalid folder or extension list fails at setup, not per request", () => {
+    expect(() => serveWithin("")).toThrow(expect.objectContaining({ code: "MISCONFIGURATION", details: { option: "baseDir" } }));
+    expect(() => serveWithin(ftpDir, { allowExtensions: ["md"] })).toThrow(
+      expect.objectContaining({ code: "MISCONFIGURATION", details: { option: "allowExtensions" } })
+    );
+    expect(() => serveWithin(ftpDir, { allowExtensions: [".md"] })).not.toThrow();
   });
 });
 

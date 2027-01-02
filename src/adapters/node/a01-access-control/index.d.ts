@@ -51,3 +51,35 @@ export function checkRedirect(target: unknown, { logger, req, ...options }?: imp
     };
     req?: any;
 }): import("@owasp-webshield/core").SafeRedirectDecision;
+/**
+ * Turns a user-supplied relative path into an absolute path inside `baseDir`,
+ * or throws `SecurityError` `ACCESS_DENIED` with `details.reason` if it could
+ * leave the folder. The path is percent-decoded once first; then a leftover
+ * `%`, a NUL or other control character, a backslash, a colon (drive letters,
+ * NTFS streams), a leading `/` and any `..` segment are rejected, and the
+ * resolved path must still be inside `baseDir`. The same rules apply on every
+ * platform.
+ *
+ * @param {string} baseDir the folder files must stay in
+ * @param {unknown} userPath e.g. `req.params.file` or an archive entry name
+ * @param {{allowExtensions?: string[]}} [options] e.g. `[".md", ".pdf"]`;
+ *   compared case-insensitively with the end of the resolved file name
+ * @returns {string} the absolute path
+ */
+export function resolveWithin(baseDir: string, userPath: unknown, { allowExtensions }?: {
+    allowExtensions?: string[];
+}): string;
+/**
+ * Checks every entry name of an archive (for example a zip upload) with the
+ * rules of `resolveWithin()` before anything is extracted, and returns the
+ * absolute target paths in the same order. Throws on the first bad entry, with
+ * its position in `details.entry`, so nothing is written when one entry is bad.
+ *
+ * @param {string} baseDir the folder the archive is extracted into
+ * @param {unknown[]} entryNames the entry names as stored in the archive
+ * @param {{allowExtensions?: string[]}} [options]
+ * @returns {string[]}
+ */
+export function resolveArchiveEntries(baseDir: string, entryNames: unknown[], options?: {
+    allowExtensions?: string[];
+}): string[];

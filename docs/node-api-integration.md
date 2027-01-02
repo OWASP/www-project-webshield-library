@@ -122,6 +122,7 @@ app.listen(3000);
 | `requireAuth({ verifyToken, getToken? })` | A07 | 401 `AUTH_REQUIRED`, with `WWW-Authenticate: Bearer` |
 | `requirePermission(action, resource, checker)` | A01 | 403 `ACCESS_DENIED`, or 401 with no session. `resource` can be a function of `req`. `checker` is a `PermissionChecker` or the `createOwlClient()` result. |
 | `safeRedirect(res, target, { allowOrigins?, allowUrls?, fallback?, logger?, status? })` | A01 | Not a middleware: call it in a route. Redirects to `fallback` (default `/`) instead of a target that isn't an internal path or allowed, and logs `security.redirect_blocked`. See [Redirecting users](#redirecting-users). |
+| `serveWithin(dir, { allowExtensions? })` | A01 | 403 `ACCESS_DENIED` for a path that leaves `dir` (`..`, encoded separators, `%2500`, absolute and Windows paths) or a file type not in `allowExtensions`. Missing files, dotfiles and folders go to the next handler. See [Serving and saving files](#serving-and-saving-files). |
 | `csrfProtection({ getExpectedToken?, cookieName?, headerName? })` | A08 | 403 `CSRF_INVALID` |
 | `issueCsrfToken(res, options?)` | A08 | n/a. Sets the `XSRF-TOKEN` cookie and returns the token. |
 | `validate(schema, { source?, allowUnknownFields?, unknownKeys?, validator? })` | A03 | 400 `INVALID_INPUT`, with an `errors` array (field, rule, message; never the submitted value). `unknownKeys: "strip"` returns only schema-listed fields and is body-only, because Express 5 query and params objects are read-only. |
@@ -190,6 +191,36 @@ Outside Express, `checkRedirect(target, { allowOrigins, allowUrls, fallback, log
 from `@owasp-webshield/node` returns `{ url, allowed, reason }` without sending anything; send
 `url` as the `Location` header. Options that would allow an unsafe redirect (a fallback that
 isn't internal or allowed, an `allowOrigins` entry with a path) throw `MISCONFIGURATION`.
+
+### Serving and saving files
+
+A route that builds a file path from the request can be walked out of its folder. Juice
+Shop's `/ftp` only allows `.md` and `.pdf`, but `package.json.bak%2500.md` passes that check
+and then opens `package.json.bak`, and a zip entry named `../../ftp/legal.md` is extracted
+over a real file. `serveWithin()` serves a folder, and `resolveWithin()` checks a single path:
+
+```js
+import { resolveArchiveEntries, resolveWithin, serveWithin } from "@owasp-webshield/express";
+
+// Only .md and .pdf files inside ftpDir can be downloaded.
+app.use("/ftp", serveWithin(ftpDir, { allowExtensions: [".md", ".pdf"] }));
+
+// Your own route: resolveWithin throws ACCESS_DENIED (403 through errorHandler()).
+app.get("/reports/:file", (req, res) => res.sendFile(resolveWithin(reportsDir, req.params.file)));
+
+// A zip upload: check every entry name before extracting anything.
+const targets = resolveArchiveEntries(uploadDir, zip.entries.map((entry) => entry.name));
+```
+
+Both decode the path once, then reject a leftover `%` or a NUL byte, backslashes, colons (`C:`,
+NTFS streams), absolute paths and `..` segments, and check that the result is still inside the
+folder. The checks are the same on Windows and Linux. `serveWithin()` takes the path Express
+passes to a mounted middleware, which is still percent-encoded, and sends the file with
+`res.sendFile()`, so dotfiles stay hidden. Symbolic links are not resolved, so keep links out of
+folders that hold user files.
+
+Outside Express, use `resolveWithin()` and `resolveArchiveEntries()` from
+`@owasp-webshield/node`.
 
 ### Making the outbound request
 
