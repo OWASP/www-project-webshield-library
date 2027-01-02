@@ -20,6 +20,21 @@ jobs:
           - 20
           - 22
 
+    # A real PostgreSQL for the sql helper's database tests, which skip
+    # without OWL_TEST_POSTGRES_URL.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -42,6 +57,8 @@ jobs:
         run: npm run typecheck
 
       - name: Test
+        env:
+          OWL_TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: npm run test
 
       - name: Build

@@ -17,6 +17,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A03: `sql` tagged template for parameterized queries (R11). Interpolated values become placeholders and travel separately as `values`; `toPostgres` gives node-postgres `$n` arguments and `toSequelize` gives Sequelize bound parameters (`bind`). Helpers: `sql.identifier` (allowlisted table/column names), `sql.in` (non-empty, capped `IN` lists) and `sql.like` (`%`/`_` matched literally). Only queries built by `sql` are spliced as SQL.
 - A01: `resolveSafeRedirect(target, { allowOrigins, allowUrls, fallback })` in core, `checkRedirect()` in `@owasp-webshield/node` and `safeRedirect(res, target, options)` in `@owasp-webshield/express`, against open redirects. Only internal paths, origins in `allowOrigins` (compared exactly after URL parsing, so host case doesn't matter) and exact URLs in `allowUrls` are followed; protocol-relative and backslash paths, control characters, credentials in the URL, non-http(s) schemes and paths that turn protocol-relative after dot-segment resolution or one more percent-decode go to the fallback, and the server helpers log the attempt as `security.redirect_blocked`.
 - A10: `SSRFGuard` accepts an `allowHosts` option supporting exact and single-level wildcard host matching (`*.domain.com`), and enforces HTTPS by default.
 - A10: public `isAllowedUrl(url, options)` utility for synchronous SSRF policy checks with hostname normalization (case, trailing dots, IDN/IDNA).
