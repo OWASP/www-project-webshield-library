@@ -18,6 +18,7 @@ import { middleware, owlState } from "./middleware.js";
 // only needs this one import.
 export {
   assertHardened,
+  createJwtVerifier,
   DEFAULT_SECURITY_HEADERS,
   generateCsrfToken,
   statusForSecurityError,

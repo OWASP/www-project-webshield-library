@@ -1,9 +1,11 @@
 /**
  * @jest-environment node
  */
-import { describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { createOwlClient, SecurityLogger, SSRFGuard } from "@owasp-webshield/core";
 import {
+  createJwtVerifier,
   csrfProtection,
   errorHandler,
   guardOutboundUrl,
@@ -301,6 +303,75 @@ describe("safeRedirect", () => {
     const res = redirectRes({ method: "GET", url: "/", headers: {} });
     safeRedirect(res, "/account", { status: 303 });
     expect(res.statusCode).toBe(303);
+  });
+});
+
+describe("requireAuth + createJwtVerifier", () => {
+  let privateKey;
+  let publicPem;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const juiceShopClaims = (email, extra = {}) => ({
+    status: "success",
+    data: { id: 7, email, role: "customer" },
+    iss: "juice-shop",
+    aud: "juice-shop-api",
+    iat: nowSeconds,
+    exp: nowSeconds + 3600,
+    ...extra
+  });
+  const rs256 = (payload) => {
+    const input = `${b64({ alg: "RS256", typ: "JWT" })}.${b64(payload)}`;
+    return `${input}.${sign("sha256", Buffer.from(input), privateKey).toString("base64url")}`;
+  };
+
+  beforeAll(() => {
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    privateKey = pair.privateKey;
+    publicPem = pair.publicKey.export({ type: "spki", format: "pem" });
+  });
+
+  // The wiring proposed in issue #79, with a claim mapping for Juice Shop's token shape.
+  const chain = (logger) => {
+    const verifier = createJwtVerifier({
+      algorithms: ["RS256"],
+      key: publicPem,
+      issuer: "juice-shop",
+      audience: "juice-shop-api",
+      toSession: (claims) => ({ userId: claims.data.id, roles: [claims.data.role] })
+    });
+    return [requireAuth({ verifyToken: (token) => verifier.verify(token) }), ok, errorHandler({ logger })];
+  };
+
+  test("a genuine token gets through and becomes req.owl.session", async () => {
+    const { res } = await run(chain(), { headers: bearer(rs256(juiceShopClaims("admin@juice-sh.op"))) });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.session).toEqual({ userId: "7", roles: ["customer"], metadata: {} });
+  });
+
+  test("every bad token gets the same 401, and only the server log says why", async () => {
+    const forgedInput = () => `${b64({ alg: "HS256", typ: "JWT" })}.${b64(juiceShopClaims("rsa_lord@juice-sh.op"))}`;
+    const tampered = rs256(juiceShopClaims("admin@juice-sh.op")).split(".");
+    tampered[1] = b64(juiceShopClaims("admin@juice-sh.op", { data: { id: 1, role: "admin" } }));
+    const cases = [
+      ["alg_none", () => `${b64({ alg: "none", typ: "JWT" })}.${b64(juiceShopClaims("jwtn3d@juice-sh.op"))}.`],
+      ["alg_not_allowed", () => `${forgedInput()}.${createHmac("sha256", publicPem).update(forgedInput()).digest("base64url")}`],
+      ["bad_signature", () => tampered.join(".")],
+      ["expired", () => rs256(juiceShopClaims("admin@juice-sh.op", { exp: nowSeconds - 60 }))],
+      ["issuer_mismatch", () => rs256(juiceShopClaims("admin@juice-sh.op", { iss: "evil" }))],
+      ["audience_mismatch", () => rs256(juiceShopClaims("admin@juice-sh.op", { aud: "other-api" }))],
+      ["malformed", () => "not-a-jwt"]
+    ];
+    for (const [reason, token] of cases) {
+      const entries = [];
+      const logger = new SecurityLogger({ sink: (entry) => entries.push(entry) });
+      const { res } = await run(chain(logger), { headers: bearer(token()) });
+      expect(res.statusCode).toBe(401);
+      expect(res.getHeader("www-authenticate")).toBe("Bearer");
+      expect(res.body).toEqual({ error: "AUTH_REQUIRED", message: "Invalid or expired token" });
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ level: "warn", event: "security.auth_required", details: { details: { reason } } });
+    }
   });
 });
 
