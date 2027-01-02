@@ -16,13 +16,13 @@ Juice Shop is a CTF as well as a vulnerable app. Many of its challenges are OSIN
 
 | Status | Challenges | Weakness classes | Meaning |
 |---|---|---|---|
-| ✅ **Covered** | 23 | 10 | An OWL API implements the control. The app only has to call it. |
+| ✅ **Covered** | 29 | 11 | An OWL API implements the control. The app only has to call it. |
 | 🟡 **Partial** | 17 | 6 | OWL provides a building block or detection. The app (or another library) supplies the rest. |
-| ❌ **Gap** | 30 | 11 | OWL has no API for this today. |
+| ❌ **Gap** | 24 | 10 | OWL has no API for this today. |
 | ⚪ **Out of scope** | 46 | 8 | Not a code-level weakness a library can own: OSINT, leaked secrets, deployment hygiene, app-specific logic, LLM, Web3. |
 | | **116** | **35** | |
 
-> **Headline (static):** 70 of Juice Shop's 116 challenges exercise a weakness a security library could address. OWL has a direct control for 23 of them and a partial control for 17 more.
+> **Headline (static):** 70 of Juice Shop's 116 challenges exercise a weakness a security library could address. OWL has a direct control for 29 of them and a partial control for 17 more.
 
 The single largest gap is **SQL injection (8 challenges)**, and OWL's `a03-injection-defense` module has no answer for it today (see [J01](#j01)).
 
@@ -42,7 +42,7 @@ OWASP IDs are this project's categorization, based on each list's category descr
 | <a id="j06"></a>J06 | Stored XSS (server-side sanitization) | 4 | `models/feedback.ts`, `models/user.ts`, `models/product.ts`, `routes/saveLoginIp.ts` | A03 / A05 | CWE-79 | `InputSanitizer`, `InputValidator.validateEmail` | ✅ Covered |
 | <a id="j07"></a>J07 | DOM XSS (Angular `bypassSecurityTrustHtml`) | 3 | `frontend/.../search-result.component.ts`, `track-result.component.ts` | A03 / A05 | CWE-79 | `InputSanitizer` (browser build) | ✅ Covered |
 | <a id="j08"></a>J08 | XSS via CSP header injection | 1 | `routes/userProfile.ts` (CSP built from `profileImage`) | A03 / A05 | CWE-79, CWE-113 | `InputSanitizer` | 🟡 Partial |
-| <a id="j09"></a>J09 | Path traversal and file-access bypass (zip slip, NUL byte) | 6 | `routes/fileUpload.ts` → `extractZipBuffer`, `routes/fileServer.ts` | A01 / A01 | CWE-22, CWE-158 | — | ❌ Gap |
+| <a id="j09"></a>J09 | Path traversal and file-access bypass (zip slip, NUL byte) | 6 | `routes/fileUpload.ts` → `extractZipBuffer`, `routes/fileServer.ts` | A01 / A01 | CWE-22, CWE-158 | `resolveWithin`, `resolveArchiveEntries`, `serveWithin` (`@owasp-webshield/node`, `@owasp-webshield/express`) | ✅ Covered |
 | <a id="j10"></a>J10 | Mass assignment / unfiltered request objects | 2 | user registration via `finale-rest` (`role` in body), `routes/dataErasure.ts` (`...req.body` into `res.render`) | A08 / A08 | CWE-915 | — | ❌ Gap |
 | <a id="j11"></a>J11 | Object-level authorization (ownership) | 5 | `routes/basket.ts`, `routes/basketItems.ts`, `routes/updateProductReviews.ts`, `routes/dataExport.ts`, `/api/Feedbacks` | A01 / A01 | CWE-639 | `PermissionChecker` / `ACLManager` | 🟡 Partial |
 | <a id="j12"></a>J12 | Function-level authorization | 4 | `finale-rest` endpoints in `server.ts` (`/api/Products`, `/api/Feedbacks`), `routes/chat.ts` | A01 / A01 | CWE-285 | `RBACManager` | ✅ Covered |
@@ -82,6 +82,8 @@ Juice Shop's own fixes (its "coding challenges") usually replace the vulnerable 
 
 **J07 — DOM XSS.** Pass the value through the browser build's `InputSanitizer` before `bypassSecurityTrustHtml`. Simply not bypassing Angular's built-in sanitizer is equally valid; OWL helps where the app really does need to render user HTML.
 
+**J09 — Path traversal, NUL byte and zip slip.** Serve `/ftp` with `serveWithin(ftpDir, { allowExtensions: [".md", ".pdf"] })` instead of `servePublicFiles`. The path is decoded once before any check, so `package.json.bak%2500.md` is left with a `%` and rejected, and the extension check runs on the decoded name, so a NUL can't hide the real type (Poison Null Byte, Forgotten Developer Backup, Forgotten Sales Backup, Easter Egg). In `extractZipBuffer`, pass every entry name to `resolveArchiveEntries(uploadDir, names)` before writing: `../../ftp/legal.md` and the `../../frontend/.../owasp_promo.vtt` entry fail with `ACCESS_DENIED` and nothing is extracted (Arbitrary File Write, Video XSS). All six inputs are in the unit tests; the challenges have not been re-run against a Juice Shop fork.
+
 **J12 — Function-level authorization.** Juice Shop exposes `finale-rest` CRUD endpoints for products and feedback to any logged-in user. An `RBACManager` guard (`can(role, "update", "products")`, `can(role, "delete", "feedbacks")`) in front of those routes, with roles taken from the verified JWT, closes the admin-only operations and the chatbot debug path.
 
 **J13 — CSRF.** Use the same server-side synchronizer-token pattern as NodeGoat ([#17](./nodegoat.md#how-owl-addresses-each-covered-row)) on `POST /profile`. That route is authenticated by the `token` cookie, so an origin/referer check alone isn't enough.
@@ -102,7 +104,6 @@ Juice Shop's own fixes (its "coding challenges") usually replace the vulnerable 
 | J04 | Flat string rules (`type`, `pattern`, length). | No nested or array schema, so a structured B2B payload can't be described. The root fix is `JSON.parse` instead of evaluation, which is app code. |
 | J05 | — | No safe-parser guidance or presets (XML without external entities or DTDs, YAML with safe schema and size limits). |
 | J08 | `InputSanitizer` removes the `<script>` from the username. | No header-safe value check or CSP builder. `validateUrl` accepts a URL containing `;` and spaces (verified), so it can't stop a directive being injected into the CSP. |
-| J09 | — | No safe path resolution helper (confine to a base directory, reject NUL bytes, validate archive entry paths). |
 | J10 | `validateSchema` checks the keys it is given. | **Unknown keys pass silently** (verified: `{ role: "admin" }` validates against a schema without `role`). A `strict` / `stripUnknown` option would close both challenges. |
 | J11 | `PermissionChecker` for role/resource checks. | No object-ownership primitive (same as [NodeGoat #13](./nodegoat.md#what-is-left-partial-rows-and-gaps)). |
 | J15 | — | Juice Shop has an allowlist, but checks it with `includes()`. OWL has no safe-redirect helper that compares parsed origins exactly ([R5](./nodegoat.md#roadmap)). |
@@ -143,7 +144,7 @@ New items from this review:
 | R15 | Upload validator: size, extension allowlist, magic bytes. | J26 | 2 | S |
 | R16 | Parser-hardening presets and guidance for XML/YAML, plus a CSP builder that rejects `;` and newlines in source values. | J05, J08 | 4 | M |
 
-**R10–R13 alone would address 18 of the 30 gap challenges** (J01, J09, J10, J16).
+**R10–R13 alone would address 18 of the 30 gap challenges found in the review** (J01, J09, J10, J16). R12 has since landed, so J09 is now Covered.
 
 ## Next step: runtime verification
 
@@ -184,12 +185,12 @@ Generated from Juice Shop's `data/static/challenges.yml` at the pinned commit. E
 | DOM XSS | XSS | 1 | [J07](#j07) | ✅ Covered |
 | Reflected XSS | XSS | 2 | [J07](#j07) | ✅ Covered |
 | CSP Bypass | XSS | 4 | [J08](#j08) | 🟡 Partial |
-| Easter Egg | Broken Access Control | 4 | [J09](#j09) | ❌ Gap |
-| Forgotten Developer Backup | Sensitive Data Exposure | 4 | [J09](#j09) | ❌ Gap |
-| Forgotten Sales Backup | Sensitive Data Exposure | 4 | [J09](#j09) | ❌ Gap |
-| Poison Null Byte | Improper Input Validation | 4 | [J09](#j09) | ❌ Gap |
-| Arbitrary File Write | Vulnerable Components | 6 | [J09](#j09) | ❌ Gap |
-| Video XSS | XSS | 6 | [J09](#j09) | ❌ Gap |
+| Easter Egg | Broken Access Control | 4 | [J09](#j09) | ✅ Covered |
+| Forgotten Developer Backup | Sensitive Data Exposure | 4 | [J09](#j09) | ✅ Covered |
+| Forgotten Sales Backup | Sensitive Data Exposure | 4 | [J09](#j09) | ✅ Covered |
+| Poison Null Byte | Improper Input Validation | 4 | [J09](#j09) | ✅ Covered |
+| Arbitrary File Write | Vulnerable Components | 6 | [J09](#j09) | ✅ Covered |
+| Video XSS | XSS | 6 | [J09](#j09) | ✅ Covered |
 | Admin Registration | Improper Input Validation | 3 | [J10](#j10) | ❌ Gap |
 | Local File Read | Vulnerable Components | 5 | [J10](#j10) | ❌ Gap |
 | View Basket | Broken Access Control | 2 | [J11](#j11) | 🟡 Partial |

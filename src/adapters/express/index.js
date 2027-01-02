@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   assertPermission,
   assertSafeOutboundUrl,
@@ -6,6 +7,7 @@ import {
   checkRedirect,
   issueCsrfToken as issueCsrfCookie,
   logRequestError,
+  resolveWithin,
   sanitizeFields,
   securityHeaders as buildSecurityHeaders,
   toErrorResponse,
@@ -20,6 +22,8 @@ export {
   assertHardened,
   DEFAULT_SECURITY_HEADERS,
   generateCsrfToken,
+  resolveArchiveEntries,
+  resolveWithin,
   statusForSecurityError,
   toErrorResponse
 } from "@owasp-webshield/node";
@@ -89,6 +93,57 @@ export function safeRedirect(res, target, { status = 302, ...options } = {}) {
   const decision = checkRedirect(target, { ...options, req: res.req });
   res.redirect(status, decision.url);
   return decision;
+}
+
+/**
+ * Serves files from `dir` for GET and HEAD requests, e.g.
+ * `app.use("/ftp", serveWithin(ftpDir, { allowExtensions: [".md", ".pdf"] }))`.
+ * The request path (still percent-encoded, as Express passes it) goes through
+ * `resolveWithin()`, so `..`, encoded separators, `%2500` and other escapes, and
+ * file types not in `allowExtensions`, respond 403 `ACCESS_DENIED` through
+ * `errorHandler()`. A missing file, the folder itself and dotfiles fall through
+ * to the next handler (usually a 404). Sends the file with Express's
+ * `res.sendFile()`, which handles `Content-Type`, caching headers and ranges.
+ *
+ * @param {string} dir the folder to serve
+ * @param {{allowExtensions?: string[]}} [options] e.g. `[".md", ".pdf"]`; all types if omitted
+ */
+export function serveWithin(dir, { allowExtensions } = {}) {
+  // Fail at startup, not on the first request, when the folder or the extension
+  // list is invalid. (An ACCESS_DENIED here is about the sample name, not the options.)
+  try {
+    resolveWithin(dir, "check", { allowExtensions });
+  } catch (error) {
+    if (error.code === "MISCONFIGURATION") throw error;
+  }
+  const root = path.resolve(dir);
+
+  return function owlServeWithin(req, res, next) {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      next();
+      return;
+    }
+    // Only the first "/" is dropped, so "//etc/passwd" stays absolute and is rejected.
+    const requested = req.url.split(/[?#]/, 1)[0].replace(/^\//, "");
+    if (requested === "") {
+      next();
+      return;
+    }
+    let file;
+    try {
+      file = resolveWithin(root, requested, { allowExtensions });
+    } catch (error) {
+      next(error);
+      return;
+    }
+    // Passed relative to `root`, so send checks for dotfiles only below the folder.
+    res.sendFile(path.relative(root, file), { root }, (error) => {
+      if (!error) return;
+      // Not found (including dotfiles, which send hides) or a folder: let the app answer.
+      if (error.status === 404 || error.statusCode === 404 || error.code === "EISDIR") next();
+      else next(error);
+    });
+  };
 }
 
 // --- A08 Data Integrity (CSRF) -----------------------------------------------

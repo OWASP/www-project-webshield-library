@@ -148,6 +148,33 @@ resolveSafeRedirect("//evil.example", options);
 - Invalid options, including a `fallback` that is neither internal nor allowed, throw `SecurityError` with code `MISCONFIGURATION` and `details.option`.
 - On the server, use `safeRedirect()` from `@owasp-webshield/express` or `checkRedirect()` from `@owasp-webshield/node`, which also log blocked attempts. Prefer short names mapped on the server (`/redirect?to=docs`) to URLs taken from the request.
 
+#### Safe file paths
+
+Server only: these live in `@owasp-webshield/node` (and are re-exported by `@owasp-webshield/express`), because they use `node:path`.
+
+```js
+import { resolveArchiveEntries, resolveWithin } from "@owasp-webshield/node";
+
+resolveWithin("/srv/ftp", "legal.md");                  // "/srv/ftp/legal.md"
+resolveWithin("/srv/ftp", "docs%2Freport.pdf");         // "/srv/ftp/docs/report.pdf"
+resolveWithin("/srv/ftp", "../etc/passwd");             // throws ACCESS_DENIED, details.reason "dot_dot"
+resolveWithin("/srv/ftp", "package.json.bak%2500.md");  // throws ACCESS_DENIED, details.reason "double_encoding"
+resolveWithin("/srv/ftp", "package.json.bak", { allowExtensions: [".md", ".pdf"] });
+// throws ACCESS_DENIED, details.reason "extension_not_allowed"
+
+// Check every name in an archive before extracting anything.
+const targets = resolveArchiveEntries("/srv/uploads", zip.entries.map((entry) => entry.name));
+```
+
+- `resolveWithin(baseDir, userPath, { allowExtensions? })` returns an absolute path inside `baseDir`, or throws `SecurityError` with code `ACCESS_DENIED` and `details.reason`. The message never contains the folder on disk.
+- The path is percent-decoded once, then checked. Rejected: a value that isn't a string (`not_a_string`), invalid encoding (`bad_encoding`), an empty path (`empty`), a NUL byte (`null_byte`) or other control character (`control_character`), a `%` left after the decode, as in `%2500` (`double_encoding`), a backslash (`backslash`), a colon, as in `C:` or `file::$DATA` (`colon`), a leading `/` (`absolute_path`) and any `..` segment (`dot_dot`). The resolved path must then be inside `baseDir` and not `baseDir` itself (`outside_base`).
+- These are string checks, so the result is the same on Windows and Linux: `C:\x`, `\\server\share` and `..\..\x` are rejected on both. File names that contain `%`, `\` or `:` can't be reached through these helpers.
+- `allowExtensions` (for example `[".md", ".pdf"]`) is compared case-insensitively with the end of the resolved name, after the NUL and encoding checks, so `package.json.bak%00.md` can't pass as `.md`. Multi-part extensions such as `.tar.gz` work.
+- `resolveArchiveEntries(baseDir, entryNames, { allowExtensions? })` applies the same rules to every entry and returns the target paths in order. It throws on the first bad entry, with `details.entry` set to its position, before anything is written. A folder entry such as `docs/` resolves to the folder's path, but with `allowExtensions` it is rejected like any other name without an allowed extension, and a `./` entry is the target folder itself, which is always rejected. Leave folder entries out and create folders from the file paths.
+- Symbolic links are not resolved: a link inside `baseDir` that points elsewhere is followed by the filesystem. Don't create links in folders that hold user files.
+- Invalid options throw `MISCONFIGURATION` with `details.option` (`baseDir`, `allowExtensions` or `entryNames`).
+- In Express, `serveWithin(dir, { allowExtensions })` serves a folder with these checks. See [Serving and saving files](./node-api-integration.md#serving-and-saving-files).
+
 ### A02 Crypto Integrity
 
 ```js

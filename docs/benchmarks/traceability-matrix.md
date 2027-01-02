@@ -22,7 +22,7 @@ This page consolidates the OWL benchmark reviews into one matrix, traced in thre
 | | ✅ Covered | 🟡 Partial | ❌ Gap | ⚪ Out of scope | In scope |
 |---|---|---|---|---|---|
 | **NodeGoat** (weaknesses) | 10 | 5 | 5 | 2 | 20 |
-| **Juice Shop** (challenges) | 23 | 17 | 30 | 46 | 70 |
+| **Juice Shop** (challenges) | 29 | 17 | 24 | 46 | 70 |
 
 ## 1. OWASP Top 10 (2021) → benchmark evidence
 
@@ -32,7 +32,7 @@ Cells show **Covered / Partial / Gap** counts. For NodeGoat these are weaknesses
 
 | Category | OWL module | NodeGoat C / P / G | Juice Shop C / P / G | ✅ Covered by | 🟡 Partial | ❌ Gap | Verdict |
 |---|---|---|---|---|---|---|---|
-| A01 Broken Access Control | `a01-access-control`, `CSRFTokenManager` | 2 / 1 / 1 | 5 / 5 / 9 | #14, #17, J12, J13 | #13, J11 | #19, J09, J15, J18 | Roles and CSRF hold up. Ownership (IDOR), path traversal and redirects are unaddressed. |
+| A01 Broken Access Control | `a01-access-control`, `CSRFTokenManager` | 2 / 1 / 1 | 11 / 5 / 3 | #14, #17, J09, J12, J13 | #13, J11 | #19, J15, J18 | Roles, CSRF and path confinement hold up. Ownership (IDOR) and redirects are unaddressed. |
 | A02 Cryptographic Failures | `a02-crypto-integrity` | 1 / 1 / 0 | 3 / 1 / 2 | #15, J23, J24 | #9, J17 | J16 | Encryption at rest is strong. Password hashing lacks a hash/verify API, and there is no JWT verification. |
 | A03 Injection | `a03-injection-defense` | 4 / 1 / 0 | 11 / 3 / 8 | #1, #2, #4, #22, J02, J03, J06, J07 | #5, J04, J08 | J01 | XSS and NoSQL are well covered. **SQL injection (8 challenges) has no answer.** |
 | A04 Insecure Design | `a04-insecure-design-guard` | 0 / 0 / 0 | 0 / 3 / 2 | — | J25 | J26 | Neither benchmark exercises the A04 module itself. The partial comes from `InputValidator`. |

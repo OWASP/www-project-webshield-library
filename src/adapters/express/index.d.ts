@@ -38,6 +38,22 @@ export function safeRedirect(res: any, target: unknown, { status, ...options }?:
     status?: number;
 }): ReturnType<typeof checkRedirect>;
 /**
+ * Serves files from `dir` for GET and HEAD requests, e.g.
+ * `app.use("/ftp", serveWithin(ftpDir, { allowExtensions: [".md", ".pdf"] }))`.
+ * The request path (still percent-encoded, as Express passes it) goes through
+ * `resolveWithin()`, so `..`, encoded separators, `%2500` and other escapes, and
+ * file types not in `allowExtensions`, respond 403 `ACCESS_DENIED` through
+ * `errorHandler()`. A missing file, the folder itself and dotfiles fall through
+ * to the next handler (usually a 404). Sends the file with Express's
+ * `res.sendFile()`, which handles `Content-Type`, caching headers and ranges.
+ *
+ * @param {string} dir the folder to serve
+ * @param {{allowExtensions?: string[]}} [options] e.g. `[".md", ".pdf"]`; all types if omitted
+ */
+export function serveWithin(dir: string, { allowExtensions }?: {
+    allowExtensions?: string[];
+}): (req: any, res: any, next: any) => void;
+/**
  * Rejects POST/PUT/PATCH/DELETE requests without a valid `X-CSRF-Token`
  * header. By default the expected token is the double-submit `XSRF-TOKEN`
  * cookie set by `issueCsrfToken()`; pass `getExpectedToken` to check a token
@@ -99,4 +115,4 @@ import { issueCsrfToken as issueCsrfCookie } from "@owasp-webshield/node";
 import { assertValidInput } from "@owasp-webshield/node";
 import { sanitizeFields } from "@owasp-webshield/node";
 import { assertSafeOutboundUrl } from "@owasp-webshield/node";
-export { assertHardened, DEFAULT_SECURITY_HEADERS, generateCsrfToken, statusForSecurityError, toErrorResponse } from "@owasp-webshield/node";
+export { assertHardened, DEFAULT_SECURITY_HEADERS, generateCsrfToken, resolveArchiveEntries, resolveWithin, statusForSecurityError, toErrorResponse } from "@owasp-webshield/node";
