@@ -29,7 +29,8 @@ packages keep no session state of their own:
 
 - `requireAuth({ verifyToken })` calls your `verifyToken(token, req)` on every request.
   That's where you verify a JWT or look the token up in your session store; return the
-  user's `{ userId, roles }`, or `null`.
+  user's `{ userId, roles }`, or `null`. For JWTs, `createJwtVerifier()` does the
+  verification (see [Verifying JWTs](#verifying-jwts)).
 - `csrfProtection({ getExpectedToken })` reads the expected CSRF token from your
   server-side session. Without it, it uses the double-submit cookie set by
   `issueCsrfToken(res)`.
@@ -119,7 +120,7 @@ app.listen(3000);
 | Middleware | Category | On failure |
 |---|---|---|
 | `securityHeaders(overrides?)` | A05 | n/a. Sets CSP, HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, COOP/CORP and `Permissions-Policy`, and removes `X-Powered-By`. An override of `false` drops a header. The default CSP suits a JSON API; pass your own for HTML. |
-| `requireAuth({ verifyToken, getToken? })` | A07 | 401 `AUTH_REQUIRED`, with `WWW-Authenticate: Bearer` |
+| `requireAuth({ verifyToken, getToken? })` | A07 | 401 `AUTH_REQUIRED`, with `WWW-Authenticate: Bearer`. Pair it with `createJwtVerifier()` for JWTs: see [Verifying JWTs](#verifying-jwts). |
 | `requirePermission(action, resource, checker)` | A01 | 403 `ACCESS_DENIED`, or 401 with no session. `resource` can be a function of `req`. `checker` is a `PermissionChecker` or the `createOwlClient()` result. |
 | `safeRedirect(res, target, { allowOrigins?, allowUrls?, fallback?, logger?, status? })` | A01 | Not a middleware: call it in a route. Redirects to `fallback` (default `/`) instead of a target that isn't an internal path or allowed, and logs `security.redirect_blocked`. See [Redirecting users](#redirecting-users). |
 | `csrfProtection({ getExpectedToken?, cookieName?, headerName? })` | A08 | 403 `CSRF_INVALID` |
@@ -191,6 +192,43 @@ from `@owasp-webshield/node` returns `{ url, allowed, reason }` without sending 
 `url` as the `Location` header. Options that would allow an unsafe redirect (a fallback that
 isn't internal or allowed, an `allowOrigins` entry with a path) throw `MISCONFIGURATION`.
 
+### Verifying JWTs
+
+If the token decides how it is checked, it can be forged. Juice Shop accepts a token whose
+header says `"alg": "none"` with the signature deleted, and a token switched from `RS256` to
+`HS256` and signed with the server's public key, which anyone can download, as the HMAC
+secret. `createJwtVerifier()` lets the server decide:
+
+```js
+import { createJwtVerifier, errorHandler, requireAuth } from "@owasp-webshield/express";
+
+const verifier = createJwtVerifier({
+  algorithms: ["RS256"],
+  key: publicKeyPem,
+  issuer: "juice-shop",
+  audience: "juice-shop-api",
+  // Juice Shop keeps the user in `data`; the default reads `sub` and `roles`.
+  toSession: (claims) => ({ userId: claims.data.id, roles: [claims.data.role] })
+});
+
+api.use(requireAuth({ verifyToken: (token) => verifier.verify(token) }));
+app.use(errorHandler({ logger }));
+```
+
+- `alg: "none"` is always rejected, in any casing, and can't be put in `algorithms`.
+- A token whose `alg` isn't in `algorithms` is rejected. PEM text is always read as a public
+  key, and at startup every listed algorithm must fit the key, so `["RS256", "HS256"]` with an
+  RSA key throws `MISCONFIGURATION` instead of accepting the HS256 trick.
+- The signature is checked against `key` only, never a key named in the token header. Then
+  `exp` (required by default), `nbf`, `iss` and `aud` are checked, with
+  `clockToleranceSeconds` of slack for clock skew.
+- Every bad token gets the same 401 `AUTH_REQUIRED` with the message "Invalid or expired token".
+  The reason (`alg_none`, `alg_not_allowed`, `bad_signature`, `expired`, ...) is in the
+  `security.auth_required` entry that `errorHandler({ logger })` writes, never in the response.
+
+See [Verifying JWTs on the server](./api-reference.md#verifying-jwts-on-the-server) for every
+option and reason.
+
 ### Making the outbound request
 
 `guardOutboundUrl()` checks the URL before the route runs. The DNS answer can change
@@ -250,7 +288,7 @@ SSRF-guarded webhook), see
 
 | Function | Category |
 |---|---|
-| `authenticate(req, { verifyToken, getToken? })`, `extractBearerToken(req)` | A07 |
+| `authenticate(req, { verifyToken, getToken? })`, `extractBearerToken(req)`, `createJwtVerifier(options)` | A07 |
 | `checkPermission(...)`, `assertPermission(...)`, `toPermissionChecker(source)`, `checkRedirect(target, options)` | A01 |
 | `verifyCsrf(req, options)`, `issueCsrfToken(options)`, `generateCsrfToken()`, `isSafeMethod(req)` | A08 |
 | `assertValidInput(input, schema, options)`, `sanitizeFields(input, fields, options)` | A03 |

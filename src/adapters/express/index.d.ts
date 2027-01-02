@@ -99,4 +99,4 @@ import { issueCsrfToken as issueCsrfCookie } from "@owasp-webshield/node";
 import { assertValidInput } from "@owasp-webshield/node";
 import { sanitizeFields } from "@owasp-webshield/node";
 import { assertSafeOutboundUrl } from "@owasp-webshield/node";
-export { assertHardened, DEFAULT_SECURITY_HEADERS, generateCsrfToken, statusForSecurityError, toErrorResponse } from "@owasp-webshield/node";
+export { assertHardened, createJwtVerifier, DEFAULT_SECURITY_HEADERS, generateCsrfToken, statusForSecurityError, toErrorResponse } from "@owasp-webshield/node";

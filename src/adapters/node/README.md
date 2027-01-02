@@ -46,7 +46,7 @@ The core `AuthManager`/`TokenManager`/`CSRFTokenManager` each hold a single sess
 | A01 Access Control | `checkPermission`, `assertPermission`, `toPermissionChecker`, `checkRedirect` |
 | A03 Injection Defense | `assertValidInput`, `sanitizeFields` |
 | A05 Security Misconfiguration | `securityHeaders`, `DEFAULT_SECURITY_HEADERS`, `assertHardened` |
-| A07 Auth Session | `authenticate`, `extractBearerToken` |
+| A07 Auth Session | `authenticate`, `extractBearerToken`, `createJwtVerifier` |
 | A08 Data Integrity | `verifyCsrf`, `issueCsrfToken`, `generateCsrfToken`, `isSafeMethod`, `DEFAULT_CSRF_COOKIE`, `DEFAULT_CSRF_HEADER` |
 | A09 Logging Monitoring | `logRequestError`, `requestLogContext` |
 | A10 SSRF Defense | `assertSafeOutboundUrl` |

@@ -16,13 +16,13 @@ Juice Shop is a CTF as well as a vulnerable app. Many of its challenges are OSIN
 
 | Status | Challenges | Weakness classes | Meaning |
 |---|---|---|---|
-| ✅ **Covered** | 23 | 10 | An OWL API implements the control. The app only has to call it. |
+| ✅ **Covered** | 25 | 11 | An OWL API implements the control. The app only has to call it. |
 | 🟡 **Partial** | 17 | 6 | OWL provides a building block or detection. The app (or another library) supplies the rest. |
-| ❌ **Gap** | 30 | 11 | OWL has no API for this today. |
+| ❌ **Gap** | 28 | 10 | OWL has no API for this today. |
 | ⚪ **Out of scope** | 46 | 8 | Not a code-level weakness a library can own: OSINT, leaked secrets, deployment hygiene, app-specific logic, LLM, Web3. |
 | | **116** | **35** | |
 
-> **Headline (static):** 70 of Juice Shop's 116 challenges exercise a weakness a security library could address. OWL has a direct control for 23 of them and a partial control for 17 more.
+> **Headline (static):** 70 of Juice Shop's 116 challenges exercise a weakness a security library could address. OWL has a direct control for 25 of them and a partial control for 17 more.
 
 The single largest gap is **SQL injection (8 challenges)**, and OWL's `a03-injection-defense` module has no answer for it today (see [J01](#j01)).
 
@@ -49,7 +49,7 @@ OWASP IDs are this project's categorization, based on each list's category descr
 | <a id="j13"></a>J13 | CSRF | 1 | `routes/updateUserProfile.ts` (cookie-authenticated POST) | A01 / A01 | CWE-352 | `CSRFTokenManager` | ✅ Covered |
 | <a id="j14"></a>J14 | SSRF | 1 | `routes/profileImageUrlUpload.ts` (`fetch(url)`) | A10 / A01 | CWE-918 | `SafeFetcher` + `SSRFGuard` | ✅ Covered |
 | <a id="j15"></a>J15 | Open redirect (substring allowlist match) | 1 | `lib/insecurity.ts` → `isRedirectAllowed` | A01 / A01 | CWE-601 | — | ❌ Gap |
-| <a id="j16"></a>J16 | JWT signature verification (`none`, key confusion) | 2 | `lib/insecurity.ts` (`express-jwt`, `jws.verify`) | A02 / A04 | CWE-347 | — | ❌ Gap |
+| <a id="j16"></a>J16 | JWT signature verification (`none`, key confusion) | 2 | `lib/insecurity.ts` (`express-jwt`, `jws.verify`) | A02 / A04 | CWE-347 | `createJwtVerifier` (`@owasp-webshield/node`, `@owasp-webshield/express`) | ✅ Covered |
 | <a id="j17"></a>J17 | Weak password hashing (unsalted MD5) | 1 | `lib/insecurity.ts` → `hash` | A02 / A04 | CWE-916 | `PBKDF2Adapter` | 🟡 Partial |
 | <a id="j18"></a>J18 | Excessive data exposure in API responses (password hash, JSONP) | 2 | `routes/currentUser.ts`, user API responses | A01 / A01 | CWE-213 | — | ❌ Gap |
 | <a id="j19"></a>J19 | Password and registration policy | 3 | `models/user.ts`, `/api/Users` | A07 / A07 | CWE-521, CWE-20 | `SecretPolicy`, `InputValidator` | ✅ Covered |
@@ -88,6 +88,8 @@ Juice Shop's own fixes (its "coding challenges") usually replace the vulnerable 
 
 **J14 — SSRF.** Replace `fetch(url)` in `profileImageUrlUpload` with `SafeFetcher` plus a `createSafeLookup()` dispatcher. Loopback and private targets fail with `SSRF_BLOCKED` (verified for `localhost`).
 
+**J16 — JWT signature verification.** Check tokens with `createJwtVerifier({ algorithms: ["RS256"], key: publicKey, toSession: (claims) => ({ userId: claims.data.id, roles: [claims.data.role] }) })` (Juice Shop keeps the user in `data`, not `sub`) and pass it to `requireAuth({ verifyToken })`, instead of `express-jwt` and `jws.verify` trusting the token's header. Unsigned JWT: `alg: "none"` is rejected in any casing (`alg_none`), and `none` can't be added to `algorithms`. Forged Signed JWT: an `HS256` token signed with the public key is rejected because `HS256` isn't listed (`alg_not_allowed`), and listing it next to `RS256` with the RSA key fails at startup, because PEM text is always read as a public key and never as an HMAC secret. `exp`, `iss` and `aud` are checked as well, and every rejection is the same 401. Both attacks, built the way the challenges build them, are in the unit tests (`node-jwt-verifier.test.js`, and `express.test.js` through `requireAuth`); the challenges have not been re-run against a Juice Shop fork.
+
 **J19 — Password and registration policy.** `SecretPolicy.isEntropySufficient` rejects dictionary words plus sequences (`admin123`-style). It also rejects padded passwords with few distinct characters, which its entropy estimator scores explicitly. `validateSchema` with `required` on email and password rejects empty registrations sent directly to the API. Seeded accounts with weak passwords still need a reset; policy only applies to new passwords.
 
 **J23 — TOTP seeds.** Store `totpSecret` as `CryptoManager.encrypt()` output with a key held outside the database. A database read (for example via J01) then yields ciphertext only. Load the key once at startup ([NodeGoat #15](./nodegoat.md#how-owl-addresses-each-covered-row) explains why).
@@ -106,7 +108,6 @@ Juice Shop's own fixes (its "coding challenges") usually replace the vulnerable 
 | J10 | `validateSchema` checks the keys it is given. | **Unknown keys pass silently** (verified: `{ role: "admin" }` validates against a schema without `role`). A `strict` / `stripUnknown` option would close both challenges. |
 | J11 | `PermissionChecker` for role/resource checks. | No object-ownership primitive (same as [NodeGoat #13](./nodegoat.md#what-is-left-partial-rows-and-gaps)). |
 | J15 | — | Juice Shop has an allowlist, but checks it with `includes()`. OWL has no safe-redirect helper that compares parsed origins exactly ([R5](./nodegoat.md#roadmap)). |
-| J16 | `TokenManager` stores tokens client-side. | No server-side JWT verification with pinned algorithms and keys. `none` and RS/HS key confusion are exactly what such a helper prevents. |
 | J17 | `PBKDF2Adapter`. | No `hashPassword` / `verifyPassword` API ([R4](./nodegoat.md#roadmap)). |
 | J18 | `SecurityLogger.redact()` already knows which keys are sensitive, but only for logs. | No response-field allowlist or redaction helper for API output, and no JSONP check. |
 | J21 | — | No attempt limiter ([R6](./nodegoat.md#roadmap)). The Juice Shop rate limit is bypassable because it trusts client-supplied forwarding headers; a limiter needs a documented, trusted client-key function. There is also no CAPTCHA/challenge binding. |
@@ -143,7 +144,7 @@ New items from this review:
 | R15 | Upload validator: size, extension allowlist, magic bytes. | J26 | 2 | S |
 | R16 | Parser-hardening presets and guidance for XML/YAML, plus a CSP builder that rejects `;` and newlines in source values. | J05, J08 | 4 | M |
 
-**R10–R13 alone would address 18 of the 30 gap challenges** (J01, J09, J10, J16).
+**R10–R13 alone would address 18 of the 30 gap challenges found in the review** (J01, J09, J10, J16). R13 has since landed, so J16 is now Covered.
 
 ## Next step: runtime verification
 
@@ -204,8 +205,8 @@ Generated from Juice Shop's `data/static/challenges.yml` at the pinned commit. E
 | CSRF | Broken Access Control | 3 | [J13](#j13) | ✅ Covered |
 | SSRF | Broken Access Control | 6 | [J14](#j14) | ✅ Covered |
 | Allowlist Bypass | Unvalidated Redirects | 4 | [J15](#j15) | ❌ Gap |
-| Unsigned JWT | Vulnerable Components | 5 | [J16](#j16) | ❌ Gap |
-| Forged Signed JWT | Vulnerable Components | 6 | [J16](#j16) | ❌ Gap |
+| Unsigned JWT | Vulnerable Components | 5 | [J16](#j16) | ✅ Covered |
+| Forged Signed JWT | Vulnerable Components | 6 | [J16](#j16) | ✅ Covered |
 | Weird Crypto | Cryptographic Issues | 2 | [J17](#j17) | 🟡 Partial |
 | Password Hash Leak | Sensitive Data Exposure | 2 | [J18](#j18) | ❌ Gap |
 | Email Leak | Sensitive Data Exposure | 5 | [J18](#j18) | ❌ Gap |

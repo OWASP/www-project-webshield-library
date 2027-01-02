@@ -328,6 +328,34 @@ authManager.clearSession();
 console.log(AUTH_TYPES);
 ```
 
+#### Verifying JWTs on the server
+
+Server only: `createJwtVerifier` lives in `@owasp-webshield/node` (and is re-exported by `@owasp-webshield/express`), because it uses `node:crypto`.
+
+```js
+import { createJwtVerifier } from "@owasp-webshield/node";
+
+const verifier = createJwtVerifier({
+  algorithms: ["RS256"],        // required: the only signing methods accepted
+  key: publicKeyPem,            // checks every signature; never taken from the token
+  issuer: "juice-shop",         // optional
+  audience: "juice-shop-api",   // optional
+  clockToleranceSeconds: 30     // optional, default 0
+});
+
+verifier.verify(token); // { userId: claims.sub, roles: claims.roles ?? [], metadata: { claims } }
+// With Express: app.use(requireAuth({ verifyToken: (token) => verifier.verify(token) }));
+```
+
+- `verify(token)` returns the session for `requireAuth()`/`authenticate()`, or throws `SecurityError` with code `AUTH_REQUIRED` and the message "Invalid or expired token" for every kind of bad token, so a client can't tell which check failed. The cause is in `details.reason`, which `logRequestError()` and `errorHandler({ logger })` log and `toErrorResponse()` never sends.
+- Reasons: `not_a_string`; `too_large` (over `maxTokenLength`, default 8192 characters); `malformed` (not three parts of canonical base64url, or a header or payload that isn't a JSON object, or a non-numeric `exp`/`nbf`); `alg_none` (`alg` is `none` in any casing); `alg_not_allowed` (`alg` is not exactly one of `algorithms`); `unsupported_header` (a `crit` header); `bad_signature`; `missing_exp`; `expired`; `not_yet_valid`; `issuer_mismatch`; `audience_mismatch`; `no_subject` (the session has no `userId`). The payload is only read after the signature has been checked.
+- The signature is checked only against `key`. `jwk`, `jku`, `x5u` and `kid` in the token header are ignored.
+- `key` is a `KeyObject`, PEM text (a private key is reduced to its public half) or an HMAC secret. PEM text is always parsed as an asymmetric key, so a public key can never become an HMAC secret. At startup, every algorithm in `algorithms` must fit the key, or `MISCONFIGURATION` is thrown with `details.option: "key"`: `HS*` needs a secret at least as long as the hash (32, 48 or 64 bytes), `RS*` an RSA key of 2048 bits or more, `PS*` an RSA or RSA-PSS key, `ES256`/`ES384`/`ES512` a P-256/P-384/P-521 key and `EdDSA` an Ed25519 or Ed448 key. This is what stops the RS256 → HS256 trick even when both are listed.
+- `none` can't be listed: it throws `MISCONFIGURATION` with `details.option: "algorithms"`, like an unknown name.
+- `exp` is required unless `requireExp: false`. A token is expired from the second of its `exp` on, and not valid before its `nbf`, each with `clockToleranceSeconds` of slack. When `issuer` or `audience` is set, a token without a matching `iss` or `aud` is rejected; `aud` may be a string or a list in the token and in the options.
+- `toSession(claims)` maps the verified claims to the session. Juice Shop keeps the user in `data`, for example: `toSession: (claims) => ({ userId: claims.data.id, roles: [claims.data.role] })`.
+- Invalid options throw `MISCONFIGURATION` with `details.option`.
+
 ### A08 Data Integrity
 
 ```js

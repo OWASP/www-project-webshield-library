@@ -4,7 +4,7 @@ export { assertValidInput, sanitizeFields } from "./a03-injection-defense/index.
 
 export { assertHardened, DEFAULT_SECURITY_HEADERS, securityHeaders } from "./a05-security-misconfiguration/index.js";
 
-export { authenticate, extractBearerToken } from "./a07-auth-session/index.js";
+export { authenticate, createJwtVerifier, extractBearerToken } from "./a07-auth-session/index.js";
 
 export {
   DEFAULT_CSRF_COOKIE,
